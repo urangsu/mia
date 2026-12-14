@@ -125,3 +125,13 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
 .source-dates th[scope="row"]{text-align:left;font-weight:600}
 .source-dates details{border:0;padding:0;max-width:32ch;white-space:normal;line-height:1.6}
 .source-dates summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.metal-list .date .cell-label{min-height:0}
+.metal-list .date .cell-note{font-size:12px;color:#955207}
+:root[data-theme="dark"] .metal-list .date .cell-note{color:#ffbc72}
+@media(max-width:420px){
+  #metals .metal-list .name{min-width:0;overflow-wrap:anywhere}
+  #metals .metal-list .numeric{font-size:13px}
+  #metals .metal-list th{padding:8px 4px}
+  #metals .metal-list .item-link,#metals .metal-list .history-toggle{font-size:13px;gap:0}
+  #metals .metal-list .date .cell-label{font-size:12px}
+}
