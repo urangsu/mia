@@ -6,11 +6,19 @@ import test_metal_dashboard as fixtures
 
 
 class DetailsParser(HTMLParser):
-    def __init__(self):super().__init__();self.sources=[];self.order=[]
+    def __init__(self):super().__init__();self.sources=[];self.order=[];self.depth=0
     def handle_starttag(self,tag,attrs):
         attrs=dict(attrs)
-        if tag=='details':self.sources.append(attrs)
+        if tag=='details':
+            if not self.depth:
+                self.sources.append(attrs)
+            self.depth += 1
         if tag in ('details','table'):self.order.append(tag)
+
+
+    def handle_endtag(self,tag):
+        if tag=='details':
+            self.depth -= 1
 
 
 class MetalsReportTests(unittest.TestCase):
@@ -41,7 +49,7 @@ class MetalsReportTests(unittest.TestCase):
             c=fixtures.MetalDashboardTests().context(t);p=Path(t)/'report.html';export_html(c,p)
             html=p.read_text();parser=DetailsParser();parser.feed(html)
             self.assertTrue(parser.sources)
-            self.assertNotIn('open',parser.sources[0])
+            self.assertTrue(all('open' not in item for item in parser.sources))
             self.assertEqual(parser.sources[-1]['id'],'source-basis')
             self.assertGreater(html.index('자료 상태'),html.index('<details id="source-basis"'))
             self.assertNotIn('details::details-content{content-visibility:visible',html)

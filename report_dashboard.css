@@ -123,3 +123,7 @@ table.metals{display:block}
   #metal-grid{overflow:visible;max-width:none}
   .metals>tbody>tr:not(.history-row){min-height:0;flex-basis:200px}
 }
+
+.source-dates th[scope="row"]{text-align:left;font-weight:600}
+.source-dates details{border:0;padding:0;max-width:32ch;white-space:normal;line-height:1.6}
+.source-dates summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
