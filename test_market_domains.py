@@ -12,6 +12,18 @@ class DomainTests(unittest.TestCase):
                 self.assertEqual(cx.execute('SELECT count(*) FROM domain_'+domain).fetchone()[0],0)
             self.assertEqual(cx.execute('SELECT count(*) FROM prior_estimates').fetchone()[0],0)
 
+    def test_fdr_classification_preserves_legacy_rows_and_explicit_kind(self):
+        from market_domains import initialize
+        with closing(sqlite3.connect(':memory:')) as cx:
+            cx.execute('CREATE TABLE fdr_observations(instrument_id,kind,market_date)')
+            cx.executemany('INSERT INTO fdr_observations VALUES(?,?,?)',
+                           [('005490',None,'a'),('ABC','equity','b'),('123456','index','c'),(None,None,'d')])
+            initialize(cx)
+            initialize(cx)
+            for domain,expected in [('stock',['a','b']),('market',['c','d'])]:
+                rows=cx.execute('SELECT observation_date FROM domain_'+domain+' ORDER BY observation_date')
+                self.assertEqual([row[0] for row in rows],expected)
+
     def test_inversion_and_invalid_inputs(self):
         from market_domains import estimate_prior
         self.assertEqual(estimate_prior('110','10',kind='pct'),'100')

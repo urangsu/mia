@@ -23,8 +23,13 @@ def initialize(cx):
         payload='json_object('+','.join("'"+c.replace("'","''")+"',"+quote(c) for c in columns)+')'
         select=f"SELECT '{table}' AS source_table,{code} AS instrument_id,{day} AS observation_date,{payload} AS raw_json FROM {table}"
         if table=='fdr_observations':
-            parts['stock'].append(select+f" WHERE {code} GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]'")
-            parts['market'].append(select+f" WHERE {code} NOT GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]'")
+            # Older databases only identify Korean equities by their six-digit code.
+            kind = field(('kind',))
+            equity = (f"CASE WHEN NULLIF(TRIM({kind}), '') IS NOT NULL "
+                      f"THEN LOWER(TRIM({kind})) = 'equity' "
+                      f"ELSE COALESCE({code} GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]', 0) END")
+            parts['stock'].append(select + ' WHERE ' + equity)
+            parts['market'].append(select + ' WHERE NOT (' + equity + ')')
         else:parts[domain].append(select)
     for domain,queries in parts.items():
         cx.execute('DROP VIEW IF EXISTS domain_'+domain)

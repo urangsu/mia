@@ -214,6 +214,7 @@ def run_collection(settings,browser,cancelled,logger=print):
                 import sqlite3
                 from contextlib import closing
                 with closing(sqlite3.connect(db)) as cx, cx:
+                    cx.execute("BEGIN")  # Refresh all three views atomically, including DDL.
                     initialize(cx)
                 if settings.get('fmb_enabled',True):core.export_files(folder)
                 if settings.get('smm_enabled',False):
