@@ -5,7 +5,7 @@ from datetime import datetime
 import os
 import tempfile
 from decimal import Decimal
-from report_model import canonical_json,make_workbook_sheets,REPORT_NAMES
+from report_model import canonical_json,make_workbook_sheets,REPORT_NAMES,source_summary
 
 def display_value(value):
     if value is None:return '—'
@@ -46,7 +46,7 @@ def export_html(context,path,*,briefing=None):
     for card in rates:
         if card.get('change','').startswith('-'):card['change']='△'+card['change'][1:]
     rendered=env.get_template('report_template.html').render(context=context,rate_cards=rates,
-        tables=html_tables(context),audit_tables=audit_tables,
+        tables=html_tables(context),audit_tables=audit_tables,source_rows=source_summary(context.source_dates),
         capture_label=capture_label([context.as_of]),briefing=briefing or {})
     _atomic(path,lambda p:p.write_text(rendered,encoding='utf-8'))
     return str(path)
@@ -98,8 +98,14 @@ def export_pptx(context,path):
                         if ridx and rows[0][cidx] in ('전일대비','등락률(%)') and isinstance(value,(int,float)) and value:
                             p.font.color.rgb=RGBColor.from_string('F5445A' if value>0 else '4391FF')
             if not page:text(slide,'미고시 · 검증된 관측 자료 없음',.7,2.4,14,.6,18,muted)
-            dates=' · '.join(k+': '+((v[0]+' ~ '+v[-1]) if len(v)>1 else v[0] if v else '미고시') for k,v in context.source_dates.items())
-            text(slide,dates,.55,7.8,14.9,.35,10,muted)
+            periods = []
+            for source, basis, latest, count in source_summary(context.source_dates):
+                if count:
+                    label = source + ' 수집일(KST)' if basis.startswith('수집일') else source
+                    period = f'{context.source_dates[source][0]} ~ {latest}' if count > 1 else latest
+                    periods.append(f'{label} {period}')
+            dates = ' · '.join(periods)
+            text(slide,dates,.55,7.72,14.9,.48,10,muted)
             text(slide,'자료 기준 '+(context.as_of or '미확인')+' | SHA-256 '+context.snapshot_id,.55,8.2,14.9,.42,10,muted)
     warnings=context.warnings
     for offset in range(0,len(warnings),8):

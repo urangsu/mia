@@ -25,6 +25,7 @@ class MetalsUITests(unittest.TestCase):
         self.window.render_snapshot({'tables':{'보고용_SMM':[
             ('품목명','고시일','Mid','단위','구분','출처','코드'),
             ('전지급 탄산리튬','2026-10-28',100,'USD/t','Actual','https://www.metal.com/','SMM-Li-LC-001')]}})
+        self.assertEqual(self.window.tables['보고용_SMM'].proxy.rowCount(),1)
         self.assertIn('1개',self.window.summary.cards[0].text())
         self.assertIn('탄산리튬',self.window.summary.representatives.text())
 
@@ -60,6 +61,19 @@ class MetalsUITests(unittest.TestCase):
         self.assertFalse(self.window.report_sources.isVisible())
         self.window.sources_toggle.click()
         self.assertTrue(self.window.report_sources.isVisible())
+
+    def test_report_filters_are_independent_and_dates_are_readable(self):
+        w=self.window
+        w.render_snapshot({'tables':{'보고용_주가':[('코드',),('005490',)]},
+                           'source_dates':{'NAVER 시총 스냅샷':['2026-10-27']}})
+        w.search.setText('missing')
+        self.assertEqual(w.tables['보고용_주가'].proxy.rowCount(),1)
+        w.report_search.setText('missing')
+        self.assertEqual(w.tables['보고용_주가'].proxy.rowCount(),0)
+        w.sources_toggle.click()
+        self.assertIn('접기',w.sources_toggle.text())
+        self.assertIn('수집일',w.report_sources.toPlainText())
+        self.assertNotIn('source_dates',w.report_sources.toPlainText())
 
     def test_period_and_group_filter_change_table_and_chart_together(self):
         panel=self.window.metals

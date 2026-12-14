@@ -113,12 +113,21 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         try:date.fromisoformat(value)
         except ValueError:return False
         return (not start or value>=start) and value<=end
+    from cap_snapshot_compare import capture_time_kst
     captures=[]
+    capture_times={}
     for r in raw.get('naver_raw_captures',[]):
         code=r.get('entity_key')
         if not chosen(code) and not any(str(key).startswith('NAVER|'+str(code)+'|') for key in selected):continue
-        day=str(r.get('captured_at') or '')[:10]
-        if (not start or day>=start) and day<=end:captures.append(r)
+        try:
+            stamp = capture_time_kst(r.get('captured_at'))
+        except (ValueError, OverflowError):
+            warnings.append(f'NAVER {code} 수집시각 또는 시간대 미확인 · 기간 조회 제외')
+            continue
+        day = stamp.date().isoformat()
+        if (not start or day >= start) and day <= end:
+            captures.append(r)
+            capture_times[r['id']] = stamp
     prices=[];other=[];provenance=[];observations=[];withdrawn=set()
     for r in raw['prices']:
         key=f"FMB|{r['symbol']}|{r['unit']}|{r['price_mode']}|MID"
@@ -325,7 +334,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
     raw_cap=[cap[0]+('수집시각','종가검증')]
     raw_equities=list(naver_selected['equity_rank_snapshots'])
     latest_captures={}
-    for capture_row in sorted(captures,key=lambda r:(r.get('captured_at') or '',r.get('id') or 0)):
+    for capture_row in sorted(captures,key=lambda r:(capture_times[r['id']],r['id'])):
         if capture_row.get('entity')!='equities':continue
         try:payload=json.loads(capture_row.get('raw_json') or '{}')
         except (ValueError,TypeError):continue
@@ -350,6 +359,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
             warnings.append(r['stock_code']+': 시총 단위 미확인, 보고 수치 반영 보류')
             value=None
         cap.append((r['rank'],r['name'],r['stock_code'],r['market_date'],value,cap_unit or '미확인',r['status'],r['source_url']))
+    snapshot_days=set()
     if not any(row[4] is not None and row[5]!='미확인' for row in cap[1:]) and captures:
         from cap_snapshot_compare import compare_captures
         comparison=compare_captures(captures)
@@ -357,6 +367,10 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         if comparison['rows']:
             cap=[comparison['columns']]
             for row in comparison['rows']:
+                observations.append((row[8], False))
+                snapshot_days.add(row[8][:10])  # compare_captures emits KST timestamps
+                if row[10] is not None:
+                    snapshot_days.add(row[9])
                 cap.append(tuple(_number(value) if i in (4,10,11,12) else value for i,value in enumerate(row)))
             warnings.append('시총 비교는 수집시점 스냅샷 간 비교입니다. 시장 기준일 미확인으로 전일·전전일 확정 시총이 아니며 첫날은 이전 수집 이력이 없습니다.')
     tables=dict(zip(REPORT_NAMES,(metals,fx,market,raw_cap,cap,[('구분','종목','시장·고시일','수치','단위','상태','출처')])))
@@ -429,8 +443,18 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         warnings.append('SMM은 공개 홈페이지 USD 평균이며 VAT 기준은 미확인입니다. 니켈 환산은 원시세 / 0.2232 파생값으로 니켈 현물시세가 아닙니다.')
         for row in tables['보고용_SMM'][1:]:tables['보고용_종합'].append(('금속 SMM',row[0],row[1],row[2],row[3],row[4],row[5]))
     sheets.update(tables)
-    source_dates={'FMB':tuple(sorted({p.date for p in prices})), 'SMBS':tuple(sorted({q.quote_date for q in quotes})), 'NAVER 지표':tuple(sorted({r['market_date'] for r in indicators if r.get('provider')!='FinanceDataReader'})), 'NAVER 시총':tuple(sorted({r['market_date'] for r in equities}))}
-    if public_raw:source_dates['FDR 종가']=tuple(sorted({r['market_date'] for r in public_raw if dated(r,'market_date')}))
+    source_dates = {
+        'FMB': tuple(sorted({p.date for p in prices})),
+        'SMBS': tuple(sorted({q.quote_date for q in quotes})),
+        'NAVER 지표': tuple(sorted({r['market_date'] for r in indicators
+                                  if r.get('provider') != 'FinanceDataReader'})),
+        'NAVER 주가': tuple(sorted({r['market_date'] for r in equities if _number(r.get('price')) is not None})),
+        'NAVER 시총': tuple(sorted({r['market_date'] for r in equities if _number(r.get('market_cap')) is not None})),
+    }
+    if snapshot_days:
+        source_dates['NAVER 시총 스냅샷'] = tuple(sorted(snapshot_days))
+    if public_raw:
+        source_dates['FDR 종가'] = tuple(sorted({r['market_date'] for r in public_raw}))
     if lme_rows:source_dates['LME']=tuple(sorted({r['market_date'] for r in lme_rows}))
     if smm_rows:source_dates['SMM']=tuple(sorted({r['market_date'] for r in smm_rows}))
     context=ReportContext('',_data_as_of(observations), 'TEST / 합성 데이터' if synthetic else '시장 수치 보고서',_freeze_tables(tables),MappingProxyType(source_dates),tuple(dict.fromkeys(warnings)),active,start,end,_freeze_tables(sheets))
@@ -438,10 +462,17 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
     payload=context.to_dict();payload.pop('snapshot_id')
     return replace(context,snapshot_id=sha256(canonical_json(payload).encode()).hexdigest())
 
+def source_summary(source_dates):
+    for source, dates in source_dates.items():
+        basis = '수집일 (KST)' if source == 'NAVER 시총 스냅샷' else '시장·고시일'
+        latest = dates[-1] if dates else '자료 없음'
+        yield source, basis, latest, len(dates)
+
+
 def make_workbook_sheets(context):
     """Fresh mutable cells; never re-query the DB or alter the frozen snapshot."""
     sheets={k:[tuple(excel_safe(c) for c in r) for r in rows] for k,rows in context._sheets.items()}
-    sheets['보고서_메타']=[('항목','값'),('Snapshot SHA-256',context.snapshot_id),('자료 기준 시각',context.as_of or '미확인'),('라벨',context.label),('워크스페이스',context.workspace_id),('시작일',context.start),('종료일',context.end)]+[(source+' 시장·고시일',', '.join(dates) or '미고시') for source,dates in context.source_dates.items()]+[('자료 주의사항',excel_safe(w)) for w in context.warnings]
+    sheets['보고서_메타']=[('항목','값'),('Snapshot SHA-256',context.snapshot_id),('자료 기준 시각',context.as_of or '미확인'),('라벨',context.label),('워크스페이스',context.workspace_id),('시작일',context.start),('종료일',context.end)]+[(source+' '+basis,', '.join(context.source_dates[source]) or '자료 없음') for source,basis,_,_ in source_summary(context.source_dates)]+[('자료 주의사항',excel_safe(w)) for w in context.warnings]
     return sheets
 
 

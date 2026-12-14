@@ -89,12 +89,39 @@ class HistoryIntegrationTests(unittest.TestCase):
                     cx.execute('INSERT INTO naver_raw_captures(captured_at,entity,entity_key,raw_json,reason) VALUES(?,?,?,?,?)',
                                (stamp,'equities','005930',row['raw_json'],'undated live'))
             context=build_context(temp,captured_at='2026-10-27T08:30:00+09:00')
+            self.assertEqual(context.source_dates['NAVER 주가'], ('2026-10-26',))
+            self.assertEqual(context.source_dates['NAVER 시총'], ())
+            self.assertEqual(context.source_dates['NAVER 시총 스냅샷'], ('2026-10-26','2026-10-27'))
+            from report_model import make_workbook_sheets
+            from report_exports import export_html
+            meta = dict(make_workbook_sheets(context)['보고서_메타'][1:])
+            self.assertEqual(meta['NAVER 시총 스냅샷 수집일 (KST)'], '2026-10-26, 2026-10-27')
+            html = Path(export_html(context, Path(temp)/'report.html')).read_text(encoding='utf-8')
+            self.assertIn('NAVER 시총 스냅샷</th><td>수집일 (KST)',html)
             table=context.tables['보고용_시총']
             self.assertEqual(len(table),2)
             self.assertIsNone(table[1][3])
             self.assertEqual(table[1][6],'capture_pair')
             self.assertEqual(table[1][10:13],(100.0,10.0,10.0))
             self.assertTrue(any('수집시점' in w for w in context.warnings))
+
+    def test_capture_filter_and_latest_raw_use_korean_time(self):
+        from test_cap_snapshot_compare import capture
+        import FastmarketsCollector_v3_4 as core
+        with tempfile.TemporaryDirectory() as temp:
+            with closing(sqlite3.connect(core.path_bundle(Path(temp))['db'])) as cx, cx:
+                n.initialize_schema(cx)
+                for stamp,value in [('2026-10-27T00:10:00+09:00','100'),
+                                    ('2026-10-26T16:00:00Z','110'),
+                                    ('2026-10-27T15:00:00Z','120')]:
+                    row=capture('005930',stamp,value)
+                    cx.execute('INSERT INTO naver_raw_captures VALUES(NULL,?,?,?,?,?)',
+                               (stamp,'equities','005930',row['raw_json'],'undated live'))
+            context=build_context(temp,start='2026-10-27',end='2026-10-27')
+            self.assertEqual(context.as_of,'2026-10-27T01:00:00+09:00')
+            self.assertEqual(context.tables['증시_시총스냅샷'][1][4],110)
+            self.assertEqual(context.tables['보고용_시총'][1][4],110)
+            self.assertEqual(context.source_dates['NAVER 시총 스냅샷'],('2026-10-27',))
 
     def test_first_run_history_reaches_db_stock_table_and_preserves_tab(self):
         with tempfile.TemporaryDirectory() as temp:

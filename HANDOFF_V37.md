@@ -1,5 +1,10 @@
 # 이어서 작업할 때
 
+2026-12-14 · 자료·보고서와 대시보드 검색을 분리하고 SMM 탭을 추가했습니다.
+NAVER 주가·시총 시장일과 비교에 채택된 시총 수집일(KST)을 구분합니다.
+기존 DB를 열면 보고서에서 날짜 구분이 적용되고, 분류 뷰는 다음 수집의 CSV 단계에서 갱신됩니다.
+회사 인수 시 자정 전후 시총 조회와 시총만 있는 날의 자료 기준 시각을 대조하세요.
+
 2026-10-25 최신 후속: docs/METALS_RECOVERY_GUIDE_20261025.md와 검증 보고서 우선. main에 없던 FDR를 통합하고, metal_dashboard.py/desktop_metals.py로 동일 스냅샷의 금속 그룹·단위/뷰별 시계열과 결측을 연결했다. 보고서 품명/코드 분리, 자료 기준 접힘, 공개 전용 GUI와 단계 오류, Windows HTTP 작업자 UTF-8를 추가했다. 연구 보고서는 링크 전용 계획이며 자동 감시 미구현이다. old bring_in PART/ONEFILE은 과거 고정본이므로 새 MIA_SOURCE_CURRENT.txt+RESTORE_LATEST_SOURCE.py와 섞지 않는다. 사용자의 실제 '수집 실패' 로그는 아직 없어 회사 원인 확정/해결 주장 금지.
 
 2026-10-22: FinanceDataReader 공개 종가와 exchange_calendars를 독립 단계로 연결했습니다. 먼저 [운영 안내](docs/FDR_CALENDARS_GUIDE.md)와 [신규 검증 보고서](docs/FDR_CALENDARS_TEST_REPORT_20261022.md)를 읽으세요. fdr_provider.py는 공개 읽기/원본·정정·보류 이력, market_sessions.py는 기대 거래일, fdr_reporting.py는 두 종가 선택을 담당합니다. 한국 지수·관심종목은 NAVER, 해외는 Yahoo로 구분합니다. NAVER DOM 수집 자체를 고쳤다는 뜻은 아닙니다. KR10Y 미지원과 금/WTI 기대일 누락으로 실제 실행은 partial이었습니다. 회사 Windows·ECM·예약 실기동은 미검증입니다.

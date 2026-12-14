@@ -21,7 +21,7 @@ def _object(value):
     return result
 
 
-def _stamp(value):
+def capture_time_kst(value):
     stamp=datetime.fromisoformat(str(value).replace('Z','+00:00'))
     if stamp.tzinfo is None:raise ValueError('timezone required')
     return stamp.astimezone(KST)
@@ -60,8 +60,8 @@ def compare_captures(captures):
             if isinstance(row.get('market_cap'),bool):raise ValueError('invalid capitalization')
             cap=Decimal(str(row.get('market_cap')))
             if not cap.is_finite() or cap<0:raise ValueError('invalid capitalization')
-            stamp=_stamp(original.get('captured_at'))
-            if row.get('captured_at') and _stamp(row['captured_at'])!=stamp:
+            stamp=capture_time_kst(original.get('captured_at'))
+            if row.get('captured_at') and capture_time_kst(row['captured_at'])!=stamp:
                 raise ValueError('capture timestamp mismatch')
             groups[code][stamp.date().isoformat()].append((stamp,cap,row))
         except (ValueError,TypeError,KeyError,InvalidOperation) as exc:

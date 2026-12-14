@@ -120,7 +120,7 @@ class DesktopTests(unittest.TestCase):
         self.window.render_snapshot({'tables': {'보고용_시장지표': [('종목', '이전 종가', '상태'), ('KOSPI', None, 'missing_history')]}, 'as_of': '2026-10-19'})
         table = self.window.tables['보고용_시장지표']
         self.assertEqual(table.model.rows[0][2], 'missing_history')
-        self.window.search.setText('not-found')
+        self.window.report_search.setText('not-found')
         self.assertEqual(table.proxy.rowCount(), 0)
         self.assertIn('2026-10-19', self.window.as_of.text())
 

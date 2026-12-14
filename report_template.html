@@ -57,7 +57,14 @@ details{border-top:1px solid var(--line);padding:16px 0}summary{cursor:pointer;f
 <p class="footnote">— 미확인 또는 비교 자료 없음.</p>
 <details id="source-basis" class="audit report-disclosure"><summary><span>자료 상태 · 확인 내역{% if context.warnings %} <span class="disclosure-count">{{ context.warnings|length }}건</span>{% endif %}</span>{{ disclosure_action() }}</summary>
 <p class="meta">Snapshot SHA-256 {{ context.snapshot_id }}</p><p class="meta">{{ capture_label }} · 조회 종료일 {{ context.end }}</p>
-{% for source,dates in context.source_dates.items() %}<p class="meta">{{ source }} 시장·고시일: {{ dates|join(', ') or '미고시' }}</p>{% endfor %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="출처별 자료 기준">
+<table class="source-dates">
+<thead><tr><th scope="col">출처</th><th scope="col">날짜 기준</th><th scope="col">최근 날짜</th><th scope="col">자료 일수</th></tr></thead>
+<tbody>{% for source,basis,latest,count in source_rows %}
+<tr><th scope="row">{{ source }}</th><td>{{ basis }}</td><td>{{ latest }}</td><td class="numeric">
+{% if count > 1 %}<details><summary>{{ count }}일</summary>{{ context.source_dates[source]|join(', ') }}</details>
+{% elif count %}1일{% else %}—{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
 {% for warning in context.warnings %}<p class="warning">{{ warning }}</p>{% endfor %}
 {% for table in audit_tables %}<section><h2>원자료 · {{ table.name }}</h2><div class="table-wrap" tabindex="0" role="region" aria-label="{{ table.name }} 원자료"><table><thead><tr>{% for heading in table.headers %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead><tbody>{% for row in table.rows %}<tr>{% for cell in row %}<td class="{{ cell.css }}">{{ cell.text }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endfor %}
 </details>

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from desktop_tables import DataTable, SnapshotSummary, history_rows, ecm_rows, existing_output_paths, concise_feedback, report_summary, collection_issues
 from desktop_metals import MetalPanel
 from desktop_theme import apply_theme
-from report_model import REPORT_NAMES
+from report_model import REPORT_NAMES, source_summary
 
 LABELS = {'snapshot': '자료 새로고침', 'history': '실행 기록 조회', 'save_settings': '설정 저장',
           'collect_public':'공개 종가만 수집',
@@ -202,6 +202,7 @@ class MainWindow(QMainWindow):
             else:tabs.addTab(table, title)
             self.search.textChanged.connect(table.search)
         self.coverage_table=DataTable();tabs.addTab(self.coverage_table,'원천 수집 범위')
+        self.search.textChanged.connect(self.coverage_table.search)
         layout.addWidget(tabs, 1)
         self.details_toggle = QToolButton()
         self.details_toggle.setText('확인 내역 보기')
@@ -252,18 +253,25 @@ class MainWindow(QMainWindow):
         self.open_report.clicked.connect(self.open_output)
         self.open_report.setEnabled(False)
         layout.addWidget(self.open_report, alignment=Qt.AlignLeft)
+        self.report_search = QLineEdit()
+        self.report_search.setPlaceholderText('보고 자료 검색 · 종목, 코드, 날짜, 출처')
+        self.report_search.setAccessibleName('보고 자료 검색')
+        self.report_search.setClearButtonEnabled(True)
+        layout.addWidget(self.report_search)
         self.report_tabs=QTabWidget()
         self.report_tabs.setAccessibleName('시장·주가 보고 자료')
-        for name,title in zip(REPORT_NAMES[2:],('확정 종가','시총 원자료','시총 비교','종합','주가 종가')):
-            table=DataTable(onboard=True)
-            table.onboarding.connect(lambda action:self.nav.setCurrentRow(4) if action=='settings' else self.submit('diagnose'))
-            self.tables[name]=table
-            self.report_tabs.addTab(table,title)
-            self.search.textChanged.connect(table.search)
-        lme_table=DataTable(onboard=True)
-        self.tables['보고용_LME']=lme_table
-        self.report_tabs.addTab(lme_table,'LME 공식가격')
-        self.search.textChanged.connect(lme_table.search)
+        report_pages = (
+            ('보고용_종합', '종합'), ('보고용_시장지표', '시장 지표'),
+            ('보고용_주가', '주가 종가'), ('보고용_시총', '시총 비교'),
+            ('증시_시총스냅샷', '시총 원자료'), ('보고용_LME', 'LME 공식가격'),
+            ('보고용_SMM', 'SMM 공개 평균'),
+        )
+        for name, title in report_pages:
+            table = DataTable(onboard=True)
+            table.onboarding.connect(lambda action: self.nav.setCurrentRow(4) if action == 'settings' else self.submit('diagnose'))
+            self.tables[name] = table
+            self.report_tabs.addTab(table, title)
+            self.report_search.textChanged.connect(table.search)
         layout.addWidget(self.report_tabs,2)
         self.report_detail = QPlainTextEdit()
         self.report_detail.setReadOnly(True)
@@ -278,6 +286,9 @@ class MainWindow(QMainWindow):
         self.report_sources.setMaximumHeight(180);self.report_sources.hide();layout.addWidget(self.report_sources)
         self.sources_toggle.toggled.connect(self.report_sources.setVisible)
         self.sources_toggle.toggled.connect(lambda opened:self.sources_toggle.setArrowType(Qt.DownArrow if opened else Qt.RightArrow))
+
+        self.sources_toggle.toggled.connect(
+            lambda opened: self.sources_toggle.setText('자료 기준 · 접기' if opened else '자료 기준 · 펼치기'))
 
     def _ecm(self):
         layout = self.page('ECM 승인 작업', '기존 일반 Edge와 Excel 문서를 확인합니다. 미리보기 후 별도 승인한 셀만 반영합니다.')
@@ -561,7 +572,13 @@ class MainWindow(QMainWindow):
         coverage=data.get('metals',{}).get('coverage',[])
         self.coverage_table.set_rows([('출처','제품/계약','상태','저장 시리즈 수','확인 근거·제약')]+[
             (r['source'],r['product'],r['status'],r['count'],r['reason']) for r in coverage])
-        self.report_sources.setPlainText(json.dumps({k:data.get(k) for k in ('snapshot_id','as_of','source_dates','warnings')},ensure_ascii=False,indent=2,default=str))
+        lines = [f"자료 기준 시각  {data.get('as_of') or '미확인'}"]
+        for source, basis, latest, count in source_summary(data.get('source_dates') or {}):
+            suffix = f'  ·  {count}일' if count > 1 else ''
+            lines.append(f'{source}  ·  최근 {basis}  {latest}{suffix}')
+        lines.extend(f'확인 필요  ·  {warning}' for warning in data.get('warnings') or ())
+        lines.append(f"Snapshot SHA-256  {data.get('snapshot_id') or '미확인'}")
+        self.report_sources.setPlainText('\n'.join(lines))
         self.summary.update_snapshot(data, self.current_settings().get('representative_symbols', []))
         for name, table in self.tables.items():
             table.set_rows(data.get('tables', {}).get(name, []))
