@@ -161,3 +161,22 @@ class HistoryIntegrationTests(unittest.TestCase):
 
 
 if __name__=='__main__': unittest.main()
+
+class RankingRetryTests(unittest.TestCase):
+    def test_rank_timeout_retries_only_prices_from_validated_capture(self):
+        from test_cap_snapshot_compare import capture
+        class TimeoutDriver(Driver):
+            def get(self,url):
+                if 'capitalization' in url: raise TimeoutError()
+                super().get(url)
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Path(tmp)/'test.db'
+            with closing(sqlite3.connect(db)) as cx,cx:
+                n.initialize_schema(cx)
+                row=capture('005930','2026-10-27T08:30:00+09:00','100')
+                cx.execute("INSERT INTO naver_raw_captures(entity,entity_key,captured_at,raw_json,reason) VALUES(:entity,:entity_key,:captured_at,:raw_json,'fixture')",row)
+            with patch.object(n,'PAGES',(n.PAGES[1],)):
+                result=n.collect_and_save(TimeoutDriver(),db,lambda:False,lambda s:None)
+            self.assertEqual(result['status'],'partial')
+            with closing(sqlite3.connect(db)) as cx:
+                self.assertEqual(cx.execute('SELECT stock_code,rank,market_cap FROM equity_rank_snapshots').fetchall(),[('005930',None,None)]*2)
