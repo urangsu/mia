@@ -26,7 +26,7 @@ class MetalHistoryTests(unittest.TestCase):
             lithium=next(row[0] for row in table['rows'] if '탄산리튬' in row[0]['text'])
             history=lithium['history']
             self.assertEqual([p['value'] for p in history['points']],[100,None,101])
-            self.assertEqual(history['unit'],'$/kg')
+            self.assertEqual(history['unit'],'USD/kg')
             self.assertIn('view-a',history['id'])
 
     def test_html_contains_accessible_toggle_and_separate_source_link(self):

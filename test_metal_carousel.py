@@ -2,14 +2,23 @@ import unittest
 from pathlib import Path
 
 class CarouselTests(unittest.TestCase):
-    def test_first_four_positions_are_representatives_not_all_nickel_variants(self):
+    def test_spot_and_china_lead_and_duplicate_quotes_collapse(self):
+        from report_presentation import metal_sections
+        rows=[[{'text':name},{'text':'12 USD/t'},{'text':'2026.10.26'}] for name in
+              ('배터리급 황산니켈','코발트 현물','구리 현물','중국 코발트 메탈','전지급 탄산리튬','망간','니켈 현물','블랙매스','니켈 현물')]
+        groups=metal_sections({'rows':rows})
+        self.assertEqual([r[0]['text'] for r in groups[0]['rows']],['니켈 현물','중국 코발트 메탈','전지급 탄산리튬','망간','구리 현물'])
+        self.assertEqual(len(groups[1]['rows']),1)
+        self.assertIn('배터리급 황산니켈',str(groups[2]))
+
+    def test_same_rank_preserves_source_order_before_grouping(self):
         from report_presentation import order_metal_rows
         rows=[[{'text':name}] for name in ('니켈 A','니켈 B','코발트','탄산리튬','망간','Payable')]
-        self.assertEqual([r[0]['text'] for r in order_metal_rows(rows)][:4],['니켈 A','코발트','탄산리튬','Payable'])
+        self.assertEqual([r[0]['text'] for r in order_metal_rows(rows)][:4],['니켈 A','니켈 B','코발트','탄산리튬'])
     def test_requested_two_row_order(self):
         from report_presentation import order_metal_rows
         rows=[[{'text':name}] for name in ('구리','망간','블랙매스','탄산리튬','니켈','코발트')]
-        self.assertEqual([r[0]['text'] for r in order_metal_rows(rows)],['니켈','코발트','탄산리튬','블랙매스','망간','구리'])
+        self.assertEqual([r[0]['text'] for r in order_metal_rows(rows)],['니켈','코발트','탄산리튬','망간','구리','블랙매스'])
     def test_circular_metal_marks_and_white_cards(self):
         from report_presentation import html_tables
         from test_report_presentation import sample_context
@@ -18,7 +27,7 @@ class CarouselTests(unittest.TestCase):
         template=Path(__file__).with_name('report_template.html').read_text()
         self.assertIn('class="metal-mark"',template)
         css=Path(__file__).with_name('report_dashboard.css').read_text()
-        self.assertIn('background:var(--base);border-color:var(--line)',css)
+        self.assertIn('.metal-list .numeric',css)
     def test_metal_priority_keeps_payables_after_primary_metals(self):
         from report_presentation import metal_priority
         names=['NCM Ni Payable','망간','전지급 탄산리튬','코발트','니켈','구리']
@@ -28,6 +37,7 @@ class CarouselTests(unittest.TestCase):
         template=Path(__file__).with_name('report_template.html').read_text()
         self.assertLess(template.index('aria-label="금리"'),template.index("for table in tables if table.kind in ('market','caps')"))
         self.assertIn('id="metal-grid"',template)
+        self.assertNotIn('저장된 수익률',template)
         self.assertNotIn('data-rail-step',template)
         css=Path(__file__).with_name('report_dashboard.css').read_text()
-        self.assertIn('repeat(var(--metal-columns),minmax(0,1fr))',css)
+        self.assertIn('#metal-grid>section',css)

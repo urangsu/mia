@@ -95,9 +95,10 @@ def _display_unit(unit):
     basis = re.fullmatch(r'KRW/(\d+) (USD|EUR|JPY|CNH|CNY)',unit)
     if basis:
         amount,currency = basis.groups()
-        currency = {'USD':'$','EUR':'€','JPY':'¥','CNH':'CNH','CNY':'CNY'}[currency]
         return '원/'+('' if amount=='1' else amount)+currency
-    return unit
+    if unit.casefold().replace(' ','') == '%payable':
+        return '%'
+    return re.sub(r'^(?:US\$|\$|USD)\s*', 'USD', unit, flags=re.I).replace('/tonne','/t')
 
 
 def _value(value, *, percent=False,signed=False,unit=''):
@@ -147,7 +148,7 @@ def _metal_value(label, value, unit):
     scale = _cobalt_scale(label, unit)
     number = _number(value)
     if scale is not None:
-        return _value(number / scale if number is not None else None, unit='$/kg')
+        return _value(number / scale if number is not None else None, unit='USD/kg')
     return _value(value, percent='%' in str(unit), unit=unit)
 
 
@@ -198,7 +199,7 @@ def presentation_tables(context):
                     and re.fullmatch(r'[a-zA-Z0-9_-]{12,80}',context.workspace_id)):
                 source = 'https://dashboard.fastmarkets.com/w/'+context.workspace_id+'/'
             cell = _name(row.get('품목명'),source,note)
-            cell['detail'] = row.get('원본 조건') or ''
+            cell['detail'] = (row.get('원본 조건') or '').replace('$/','USD/')
             cell['series_key'] = (row.get('코드'),row.get('단위'),row.get('구분'))
             body.append([cell,_metal_value(cell['text'],row.get('Mid'),unit)])
         tables.append(_table('metals','금속 가격 ('+_day(day)+')','',('품목','가격'),body))
@@ -277,8 +278,8 @@ def presentation_tables(context):
                 for point in history['points']:
                     number = _number(point['value'])
                     points.append(dict(point, value=float(number / scale) if number is not None else None))
-                history = dict(history, points=points, unit='$/kg')
-            name['history'] = history
+                history = dict(history, points=points, unit='USD/kg')
+            name['history'] = dict(history, unit=_display_unit(history['unit']))
     tables = [t for t in tables if t['kind']!='metals']
     if metal_rows:
         tables.insert(0,_table('metals','금속 가격','품목을 누르면 저장된 가격 추이를 확인할 수 있습니다.',
@@ -307,14 +308,19 @@ def equity_table(context):
     body=[];stock_days=set()
     for cap in caps:
         code=str(cap.get('코드') or '')
-        matches=[s for s in stocks if code and str(s.get('코드'))==code
-                 and cap.get('시장일') and s.get('시장일')==cap['시장일']]
-        if not cap.get('시장일') and cap.get('수집시각'):
-            cutoff=str(cap['수집시각'])[:10]
-            candidates=[s for s in stocks if str(s.get('코드'))==code and s.get('시장일') and s['시장일']<cutoff]
-            day=max((s['시장일'] for s in candidates),default='')
-            matches=[s for s in candidates if s['시장일']==day]
-        stock=matches[0] if len(matches)==1 else {}
+        candidates = [s for s in stocks if code and str(s.get('코드')) == code and s.get('시장일')]
+        day = max((s['시장일'] for s in candidates), default='')
+        matches = [s for s in candidates if s['시장일'] == day]
+        stock = matches[0] if len(matches) == 1 else {}
+        status = stock.get('상태')
+        note = ''
+        if status in ('stale_history', 'calendar_unverified', 'missing_history'):
+            note = '최근 종가 확인 필요 · ' + _day(day)
+            stock = {}
+        elif stock and not status and cap.get('시장일') and day != cap['시장일']:
+            stock = {}
+        elif stock:
+            note = _day(day)
         if stock and _number(stock.get('수치')) is not None:
             stock_days.add(stock['시장일'])
         change=_value(stock.get('전일대비'),signed=True,unit='원')
@@ -323,8 +329,10 @@ def equity_table(context):
         name=_name(cap.get('종목명'),cap.get('출처'))
         if re.fullmatch(r'[0-9]{6}',code):
             name['logo']='https://ssl.pstatic.net/imgstock/fn/real/logo/stock/Stock'+code+'.svg'
+        price = _value(stock.get('수치'),unit='원')
+        price['note'] = note
         body.append([_value(cap.get('순위')),name,
-            _cap_value(cap.get('시가총액'),cap.get('단위')),_value(stock.get('수치'),unit='원'),change])
+            _cap_value(cap.get('시가총액'),cap.get('단위')),price,change])
     cap_days=sorted({str(r['시장일']) for r in caps if r.get('시장일')})
     cap_basis=capture_label(r.get('수집시각') for r in caps)
     if cap_basis!='수집시각 미확인':
@@ -345,7 +353,7 @@ def html_tables(context):
     for table in result:
         if table['kind']=='metals':
             table['rows']=order_metal_rows(table['rows'])
-            table['subtitle']='저장 이력이 있는 품목은 선택한 줄 아래에서 가격 추이를 볼 수 있습니다.'
+            table['subtitle']=''
         if table['kind']=='market':
             table['rows']=[r for r in table['rows'] if r[0]['text'] not in bond_labels]
         for row in table['rows']:
@@ -363,7 +371,7 @@ def html_tables(context):
             for cell in row:
                 if cell.get('css','').endswith('negative') and cell['text'].startswith('-'):
                     cell['text']='△'+cell['text'][1:].replace('(-','(△')
-    return result
+    return [t for t in result if t['rows']]
 
 
 def indicator_icon(kind, label):
@@ -385,13 +393,44 @@ def metal_priority(name):
     return 4
 
 
+def metal_sort_key(name):
+    text = name.casefold()
+    rank = metal_priority(text)
+    if rank == 5:
+        return (5, 0)
+    if any(word in text for word in ('3-month', '3m ', '황산', '환산', '3개월', 'sulfate', 'sulphate')):
+        return (6, rank)
+    if rank == 4 and not any(word in text for word in ('구리','copper')):
+        return (6, rank)
+    preferred = ('현물', '중국', '전지급', '망간', '현물')[rank]
+    return (rank, int(preferred not in text and 'cash ask' not in text))
+
+
 def order_metal_rows(rows):
-    ranks={0:0,1:1,2:2,5:3,3:4,4:5}
-    ordered=sorted(rows,key=lambda row:ranks[metal_priority(row[0]['text'])])
-    leaders=[];rest=[];seen=set()
-    for row in ordered:
-        priority=metal_priority(row[0]['text'])
-        if priority not in seen:
-            leaders.append(row);seen.add(priority)
-        else:rest.append(row)
-    return leaders+rest
+    return sorted(rows, key=lambda row: metal_sort_key(row[0]['text']))
+
+
+def metal_sections(table):
+    groups = [[], [], []]
+    leaders = set()
+    seen = set()
+    for row in order_metal_rows(table['rows']):
+        cell = row[0]
+        history = cell.get('history') or {}
+        identity = (cell.get('series_key'), cell.get('href'), cell.get('detail'),
+                    history.get('id'), tuple(c['text'] for c in row))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        rank, _ = metal_sort_key(cell['text'])
+        if rank == 5:
+            short_name = re.sub(r'^블랙매스\s+', '', cell['text'])
+            groups[1].append([dict(cell, text=short_name), *row[1:]])
+        elif rank < 5 and rank not in leaders and cell.get('note') != '전망치':
+            groups[0].append(row)
+            leaders.add(rank)
+        else:
+            groups[2].append(row)
+    return [dict(table, name=name, rows=rows, section=key)
+            for (key,name),rows in zip((('base','기본 금속'),('black','블랙매스'),('extra','기타 금속·원료')),groups)
+            if rows]
