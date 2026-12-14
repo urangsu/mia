@@ -138,6 +138,11 @@ class HistoryIntegrationTests(unittest.TestCase):
             self.assertEqual(stocks[1][0],'005490')
             self.assertEqual(stocks[1][2:8],('2026-10-26',120000.0,'2026-10-23',100000.0,20000.0,20.0))
             self.assertEqual(stocks[1][9],'close_pair_naver')
+            old=build_context(temp,captured_at='2026-11-03T08:30:00+09:00')
+            row=old.tables['보고용_주가'][1]
+            self.assertEqual(row[9],'stale_history')
+            self.assertIsNone(row[3])
+            self.assertEqual(row[2],'2026-10-26')
 
     def test_old_daily_table_pair_is_visible_but_not_claimed_current(self):
         import FastmarketsCollector_v3_4 as core
