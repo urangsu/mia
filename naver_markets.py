@@ -423,7 +423,16 @@ def _allowed(url):
     return parsed.scheme == 'https' and parsed.hostname in ALLOWED_HOSTS and not parsed.username and parsed.port in (None,443)
 
 
-def collect(driver, cancelled, logger=print, force=False):
+def _previous_rank_names(cx):
+    from cap_snapshot_compare import compare_captures
+    fields = ('entity','entity_key','captured_at','raw_json')
+    rows = cx.execute("SELECT entity,entity_key,captured_at,raw_json FROM naver_raw_captures WHERE entity='equities' AND raw_json LIKE '%live_ranking%'")
+    comparison = compare_captures(dict(zip(fields,row)) for row in rows)
+    return {code:name for rank,name,code,*_ in comparison['rows'][:10]
+            if rank and re.fullmatch('[0-9]{6}',code)}
+
+
+def collect(driver, cancelled, logger=print, force=False, previous_names=None):
     """Driver must already be attached to existing Chrome 9444; never launches Chrome."""
     started, original, owned = time.monotonic(), None, None
     result = {'indicators':[], 'equities':[], 'warnings':[], 'status':'failed'}
@@ -436,6 +445,15 @@ def collect(driver, cancelled, logger=print, force=False):
             owned=None
             raise RuntimeError('NAVER owned tab was not created; original tab preserved')
         pages = list(PAGES)
+        previous_names = previous_names or {}
+        def queue_prices(codes):
+            known = {k for k,_ in pages}
+            for stock in codes:
+                key = 'history:'+stock
+                if key not in known:
+                    pages.append((key,'https://stock.naver.com/domestic/stock/'+stock+'/price'))
+                    known.add(key)
+
         for kind, url in pages:
             if cancelled(): result['status']='cancelled'; break
             if not _allowed(url): raise ValueError('Unapproved source URL')
@@ -443,6 +461,8 @@ def collect(driver, cancelled, logger=print, force=False):
                 driver.get(url)
             except Exception as exc:
                 result['warnings'].append(kind+': public page unavailable ('+type(exc).__name__+'): '+str(exc)[:180])
+                if kind=='equities':
+                    queue_prices(previous_names)
                 continue
             if not _allowed(driver.current_url): raise ValueError('NAVER redirect outside source allowlist')
             parsed = {'rows':[], 'warnings':[]}
@@ -459,7 +479,7 @@ def collect(driver, cancelled, logger=print, force=False):
                     unit = '%' if code in ('US10Y','KR10Y','KR3Y','KR_CORP_AA_3Y') else 'USD/oz' if code=='GOLD' else 'USD/bbl' if code=='WTI' else None
                     currency = 'USD' if code in ('GOLD','WTI') else None
                     name=next((r.get('name') for r in result['equities'] if r['stock_code']==code and r.get('name')),
-                              'POSCO홀딩스' if code=='005490' else '')
+                              'POSCO홀딩스' if code=='005490' else previous_names.get(code,''))
                     parsed = parse_daily_history(html,code,driver.current_url,equity=code.isdigit(),
                                                  name=name,unit=unit,currency=currency)
                 else:
@@ -487,12 +507,9 @@ def collect(driver, cancelled, logger=print, force=False):
             if kind=='equities':
                 # A bounded detail pass obtains actual two-day closes for the
                 # observed Top10; do not reconstruct history from current deltas.
-                known={k for k,_ in pages}
-                for row in parsed['rows']:
-                    stock=row['stock_code']; key='history:'+stock
-                    if key not in known:
-                        pages.append((key,'https://stock.naver.com/domestic/stock/'+stock+'/price'))
-                        known.add(key)
+                queue_prices(r['stock_code'] for r in parsed['rows'])
+                if not ready:
+                    queue_prices(previous_names)
         else:
             ids={r['instrument_id'] for r in result['indicators'] if is_verified_close(r)}
             codes={r['stock_code'] for r in result['equities'] if is_verified_close(r)}
@@ -552,7 +569,8 @@ def collect_and_save(driver, db_path, cancelled, logger=print, force=False):
         initialize_schema(cx)
         if not force and cx.execute('SELECT 1 FROM naver_daily_runs WHERE capture_day=? AND status=?',(day,'complete')).fetchone():
             output.update(status='skipped_daily',elapsed=round(time.monotonic()-started,3)); return output
-        result=collect(driver,cancelled,logger,force)
+        names = _previous_rank_names(cx)
+        result=collect(driver,cancelled,logger,force,previous_names=names) if names else collect(driver,cancelled,logger,force)
         output.update(status=result['status'], warnings=result.get('warnings',[]))
         if result['status'] in ('cancelled','failed') or cancelled():
             if cancelled(): output['status']='cancelled'

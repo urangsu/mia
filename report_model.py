@@ -169,7 +169,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
             try:detail=json.loads(observation.get('raw_json') or '{}')
             except (ValueError,TypeError):continue
             if detail.get('table_source'):evidence.append(observation['market_date'])
-        if len(set(evidence))<2:return pair
+        if not pair.get('stock_code') and len(set(evidence))<2:return pair
         from naver_freshness import check_pair
         checked,issues=check_pair(pair,pair_capture)
         warnings.extend(issues)
@@ -391,6 +391,10 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         name=next((e.get('name') for e in reversed(equities) if e['stock_code']==code and e.get('name')),code)
         pct=_number(r['pct'])
         row=(code,name,r['previous_date'],_number(r['previous_close']),r['prior_date'],_number(r['prior_close']),_number(r['change']),round(pct,6) if pct is not None else None,r['unit'],'close_pair_naver' if r['status']=='close_pair' else r['status'],r['source_url'])
+        if r['status'] in ('stale_history', 'calendar_unverified'):
+            # Keep actual dates and evidence in the audit sheets, never quote an old pair as current.
+            row = (code, name, r['previous_date'], None, r['prior_date'], None, None, None,
+                   r['unit'], r['status'], r['source_url'])
         if index is not None: stocks[index]=row
         else: stocks.append(row)
     tables['보고용_주가']=stocks

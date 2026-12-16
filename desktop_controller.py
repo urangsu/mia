@@ -128,6 +128,8 @@ class CollectorService:
             import pipeline_v37
             self._pending = None
             if action in ('collect','collect_public'):
+                if action == 'collect_public':
+                    cfg = dict(cfg, naver_force=True)
                 raw = pipeline_v37.run_collection(cfg, self.browser, self._cancel, self._log)
                 diag = raw.get('diag', {})
                 state = 'cancelled' if raw.get('cancelled') else diag.get('status','failed')
