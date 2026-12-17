@@ -101,6 +101,10 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
                 else:warnings.append(table+': 저장 자료 없음')
             for table in ('fdr_observations','fdr_targets','fdr_quarantine','naver_raw_captures','lme_official_prices','smm_observations'):
                 raw[table]=[dict(row) for row in cx.execute('SELECT * FROM '+table+' ORDER BY rowid')] if table in existing else []
+            if 'krx_daily' in existing:
+                raw['krx_daily']=[dict(row) for row in cx.execute(
+                    'SELECT * FROM krx_daily WHERE day >= ? AND day < ? ORDER BY day,code',
+                    (start or '',naver_cutoff))]
             if 'price_revisions' in existing:
                 for r in cx.execute('''SELECT symbol,assessment_date,unit,price_mode,view_key FROM price_revisions
                     WHERE workspace_id=? AND json_extract(old_values,'$[1]') IS NOT NULL
@@ -169,7 +173,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
             try:detail=json.loads(observation.get('raw_json') or '{}')
             except (ValueError,TypeError):continue
             if detail.get('table_source'):evidence.append(observation['market_date'])
-        if len(set(evidence))<2:return pair
+        if not pair.get('stock_code') and len(set(evidence))<2:return pair
         from naver_freshness import check_pair
         checked,issues=check_pair(pair,pair_capture)
         warnings.extend(issues)
@@ -391,8 +395,19 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         name=next((e.get('name') for e in reversed(equities) if e['stock_code']==code and e.get('name')),code)
         pct=_number(r['pct'])
         row=(code,name,r['previous_date'],_number(r['previous_close']),r['prior_date'],_number(r['prior_close']),_number(r['change']),round(pct,6) if pct is not None else None,r['unit'],'close_pair_naver' if r['status']=='close_pair' else r['status'],r['source_url'])
+        if r['status'] in ('stale_history', 'calendar_unverified'):
+            # Keep actual dates and evidence in the audit sheets, never quote an old pair as current.
+            row = (code, name, r['previous_date'], None, r['prior_date'], None, None, None,
+                   r['unit'], r['status'], r['source_url'])
         if index is not None: stocks[index]=row
         else: stocks.append(row)
+    krx=[r for r in raw.get('krx_daily',[]) if chosen(r['code']) and dated(r,'day')]
+    if krx:
+        from krx_daily import supplement
+        supplement(stocks,krx,pair_capture,warnings)
+        tables['KRX_일별원본']=[('시장','종목코드','거래일','종목명','종가(원)','시총(원)','수집시각')]+[
+            tuple(r[k] for k in ('market','code','day','name','price','cap_krw','captured_at')) for r in krx]
+        observations.extend((r['captured_at'],False) for r in krx)
     tables['보고용_주가']=stocks
     lme_report=[('금속','고시일','계약','방향','가격','단위','기준','출처')]
     latest_lme={}
@@ -401,7 +416,12 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
     for r in sorted(latest_lme.values(),key=lambda row:(row['metal'],row['contract'])):
         lme_report.append(({'Nickel':'니켈','Copper':'구리','Cobalt':'코발트'}[r['metal']],r['market_date'],r['contract'],r['side'],_number(r['value']),r['unit'],
                            'Official Settlement' if r['is_settlement'] else 'Official',r['source_url']))
-    if lme_rows:tables['보고용_LME']=lme_report
+    if lme_rows:
+        from metal_quality import spreads
+        tables['보고용_LME']=lme_report
+        spread_rows=spreads(lme_rows)
+        if len(spread_rows)>1:
+            tables['LME_스프레드']=spread_rows
     public_raw=[r for r in raw.get('fdr_observations',[]) if dated(r,'market_date') and chosen(r['instrument_id'],f"FDR|{r['instrument_id']}|{r['unit']}|Actual|MID")]
     if public_raw:
         cols=tuple(sorted(public_raw[0]))
@@ -442,6 +462,13 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
     if smm_rows:
         warnings.append('SMM은 공개 홈페이지 USD 평균이며 VAT 기준은 미확인입니다. 니켈 환산은 원시세 / 0.2232 파생값으로 니켈 현물시세가 아닙니다.')
         for row in tables['보고용_SMM'][1:]:tables['보고용_종합'].append(('금속 SMM',row[0],row[1],row[2],row[3],row[4],row[5]))
+    from metal_quality import policy, catalogue
+    rules,issues=policy(folder)
+    warnings.extend(issues)
+    rules={k:v for k,v in rules.items() if chosen(k.split('|')[1],k)}
+    catalog=catalogue(tables,records,lme_rows,smm_rows,rules,start,naver_cutoff,warnings)
+    if len(catalog)>1:
+        tables['금속_자료상태']=catalog
     sheets.update(tables)
     source_dates = {
         'FMB': tuple(sorted({p.date for p in prices})),
@@ -451,6 +478,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         'NAVER 주가': tuple(sorted({r['market_date'] for r in equities if _number(r.get('price')) is not None})),
         'NAVER 시총': tuple(sorted({r['market_date'] for r in equities if _number(r.get('market_cap')) is not None})),
     }
+    if krx:source_dates['KRX 일별']=tuple(sorted({r['day'] for r in krx}))
     if snapshot_days:
         source_dates['NAVER 시총 스냅샷'] = tuple(sorted(snapshot_days))
     if public_raw:
@@ -483,9 +511,9 @@ def make_accumulation_sheets(context):
     The DB and report context keep all observations and provenance.
     """
     sheets=make_workbook_sheets(context)
-    excluded={'보고용_시장지표','증시_시총스냅샷','보고용_시총','보고용_주가','보고용_종합'}
+    excluded={'보고용_시장지표','증시_시총스냅샷','보고용_시총','보고용_주가','보고용_종합','KRX_일별원본','LME_스프레드'}
     sheets={name:rows for name,rows in sheets.items()
-            if name not in excluded and not name.startswith(('NAVER_','FDR_'))}
+            if name not in excluded and name!='금속_자료상태' and not name.startswith(('NAVER_','FDR_'))}
     for name in ('일별시세','일별요약','월별시세','월별건수'):
         rows=sheets.get(name,[])
         if len(rows)<2:continue

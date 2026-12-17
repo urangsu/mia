@@ -6,6 +6,7 @@ from PySide6.QtGui import QPainter,QPen,QColor,QPainterPath
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QComboBox,QLabel,QLineEdit,QToolTip,QScrollArea
 from desktop_tables import DataTable
 from metal_dashboard import GROUPS,filter_points
+from report_presentation import _display_unit, metal_sort_key
 from report_exports import display_value
 
 
@@ -24,7 +25,7 @@ class MetalChart(QWidget):
 
     def tooltip_for(self,point):
         value=display_value(point['value']) if point['value'] is not None else '값 없음 · 미고시/보류'
-        return '\n'.join((self.series.get('name',''),point['date']+' · '+value+' '+self.series.get('unit',''),
+        return '\n'.join((self.series.get('name',''),point['date']+' · '+value+' '+_display_unit(self.series.get('unit','')),
             self.series.get('mode','')+' · '+point.get('status',''),self.series.get('conditions',''),
             self.series.get('source','')+' · '+self.series.get('source_url',''),
             '뷰 '+self.series.get('view_key','')))
@@ -109,7 +110,13 @@ class MetalPanel(QWidget):
         self.product.currentIndexChanged.connect(self.refresh);self.period.currentIndexChanged.connect(self.refresh)
 
     def set_data(self,data):
-        self._series=list(data.get('series',[]));self._coverage=list(data.get('coverage',[]));self._products()
+        def priority(item):
+            if item.get('source') == 'LME':
+                return (0,)  # The source already orders Cash/3-month Ask before Bid.
+            return (1, *metal_sort_key(item['name']))
+        self._series = sorted(data.get('series', []), key=priority)
+        self._coverage = list(data.get('coverage', []))
+        self._products()
 
     def search(self,text):
         self._search=text.casefold().strip();self._products()
@@ -120,11 +127,11 @@ class MetalPanel(QWidget):
         for item in self._series:
             if item['group']!=self.group.currentText():continue
             if self._search and self._search not in ' '.join(str(v) for k,v in item.items() if k!='points').casefold():continue
-            label=' · '.join((item['name'],item['unit'],item['mode'],item['source']))
+            label=' · '.join((item['name'],_display_unit(item['unit']),item['mode'],item['source']))
             self.product.addItem(label,item['id']);self.product.setItemData(self.product.count()-1,item['conditions']+'\n'+item['code']+' · 뷰 '+item['view_key'],Qt.ToolTipRole)
             if item.get('source')=='LME' and item.get('side')!='Ask':continue
             point=item['points'][-1] if item.get('points') else {}
-            value=point.get('value');unit=item['unit']
+            value=point.get('value');unit=_display_unit(item['unit'])
             rendered='—' if value is None else ((f'{value:,.1f}'+unit) if '%' in unit else f'{value:,.2f} '+unit)
             latest_rows.append((item['name'],rendered,point.get('date')));self._latest_ids.append(item['id'])
         self.latest.set_rows(latest_rows)
@@ -153,6 +160,6 @@ class MetalPanel(QWidget):
         self.caption.setToolTip(item['conditions']+'\n'+item['code']+'\n'+item['source_url'])
         self.chart.set_series(item,points)
         self.history.set_rows([('고시일','Mid','단위','구분','상태','출처')]+[
-            (p['date'],p['value'],item['unit'],item['mode'],p['status'],item['source']) for p in reversed(points)])
+            (p['date'],p['value'],_display_unit(item['unit']),item['mode'],p['status'],item['source']) for p in reversed(points)])
         # Hide presentation only; provenance remains in the model and export data.
         self.history.view.setColumnHidden(5,True)

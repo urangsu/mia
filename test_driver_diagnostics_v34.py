@@ -8,6 +8,15 @@ from unittest.mock import MagicMock, patch
 import FastmarketsCollector_v3_4 as m
 
 class DriverV34Tests(unittest.TestCase):
+    def setUp(self):
+        # A synthetic verified listener keeps the Windows gate active without probing the host.
+        owner=dict(pid=1234,name='chrome.exe',local_address='127.0.0.1',
+                   executable_path=str(Path(__file__).resolve()),
+                   command_line=f'chrome.exe --remote-debugging-port=9444 "--user-data-dir={m.CHROME_PROFILE}"')
+        listener=patch.object(m,'inspect_windows_listeners',return_value=[owner])
+        listener.start()
+        self.addCleanup(listener.stop)
+
     def _selenium_mocks(self, fail=None):
         driver = MagicMock()
         web = MagicMock()

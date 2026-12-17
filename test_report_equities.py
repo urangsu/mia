@@ -4,6 +4,15 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 class EquityTests(unittest.TestCase):
+    def test_current_close_independent_of_old_snapshot_and_stale_is_hidden(self):
+        from report_presentation import equity_table
+        context=SimpleNamespace(tables={
+            '보고용_시총':[('코드','수집시각'),('005490','2026-10-20T08:30:00+09:00')],
+            '보고용_주가':[('코드','시장일','수치','상태'),('005490','2026-10-29',110,'close_pair_naver')]})
+        self.assertEqual(equity_table(context)['rows'][0][3]['text'],'110 원')
+        context.tables['보고용_주가'][1]=('005490','2026-10-29',110,'stale_history')
+        self.assertEqual(equity_table(context)['rows'][0][3]['text'],'—')
+
     def test_top_ten_logos_and_posco_when_its_market_data_is_missing(self):
         from report_presentation import equity_table
         headers=('순위','종목명','코드','시가총액','단위')

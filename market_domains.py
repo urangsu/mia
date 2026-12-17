@@ -85,5 +85,7 @@ def rate_cards(context):
         cards.append(dict(code=code,label=label,value=f'{value:.3f}%' if value is not None else '—',
             change=f'{change*100:+.1f}bp' if change is not None else '',
             css='positive' if change is not None and change>0 else 'negative' if change is not None and change<0 else '',
-            note='' if value is not None else '자료 없음'))
+            note=(latest + (' · 최신 거래일 확인 필요' if r.get('상태') in
+                  ('calendar_unverified','stale_history','missing_history') else ''))
+                  if value is not None else '자료 없음'))
     return cards

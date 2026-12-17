@@ -56,6 +56,7 @@ class PublicReportingTests(unittest.TestCase):
             self.assertEqual(row['시장일'],'2026-10-21')
             self.assertIsNone(row['전일대비'])
 
+    @patch('report_exports.IS_WINDOWS',False)
     def test_cross_format_native_table_and_snapshot_consistency(self):
         import report_model,report_exports
         from pptx import Presentation

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit, parse_qsl
 
 EXTRA_DEFAULTS = dict(settings_version=1, fmb_enabled=True, fx_enabled=True,
                       naver_enabled=True,lme_enabled=True,smm_enabled=True, report_dir='', driver_path='',
-                      representative_symbols=[],fdr_enabled=False,
+                      representative_symbols=[],fdr_enabled=False,krx_enabled=False,
                       fdr_stock_codes=['005490'],fdr_timeout=20)
 SECRET = re.compile(r'password|passwd|token|cookie|secret|authorization|api[_-]?key|access[_-]?key', re.I)
 
@@ -61,7 +61,7 @@ def validate(values, action):
     """Return a snapshot; unrelated sources/documents do not gate an action."""
     cfg = deepcopy(values)
     ensure_nonsecret(cfg)
-    for key in ('fmb_enabled', 'fx_enabled', 'naver_enabled','fdr_enabled','lme_enabled','smm_enabled'):
+    for key in ('fmb_enabled', 'fx_enabled', 'naver_enabled','fdr_enabled','lme_enabled','smm_enabled','krx_enabled'):
         if key in cfg and type(cfg[key]) is not bool:
             raise ValueError(key + ': 사용 여부는 참/거짓이어야 합니다.')
     if action in ('collect', 'export', 'reports', 'snapshot', 'history', 'ecm_preview', 'ecm_apply', 'save_settings'):

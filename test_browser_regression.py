@@ -71,7 +71,9 @@ class PortTests(unittest.TestCase):
         with patch.dict(sys.modules,imports):
             with patch.object(m,'inspect_windows_listeners',return_value=[self.owner()]):
                 with patch.object(m,'cdp_version',return_value={'Browser':'Chrome/155.0.8059.80'}):
-                    with patch.object(m.subprocess,'Popen') as spawn:
+                    with patch('platform.system',return_value='Windows'), \
+                         patch.object(m.ChromeSession,'_chrome_path',return_value=str(src)), \
+                         patch.object(m.subprocess,'Popen') as spawn:
                         session=m.ChromeSession()
                         result=session.connect()
                         self.assertIs(result,fake_driver)

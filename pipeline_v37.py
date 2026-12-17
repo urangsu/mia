@@ -139,6 +139,8 @@ def run_collection(settings,browser,cancelled,logger=print):
                     if requested!=workspace:
                         raise RuntimeError('요청 작업공간과 현재 브라우저 설정 불일치: 설정 저장 후 재시도하세요.')
                 days=storage_runtime.incremental_days(db,workspace,int(settings.get('lookback_days',31)))
+                from metal_quality import repair_window
+                days=repair_window(folder,db,workspace,days,int(settings.get('lookback_days',31)))
                 rows,result=browser.scrape(days,folder,cancel,
                     workbook_path=settings.get('workbook_path') or None,defer_export=True)
                 output['prices']=len(rows)
@@ -208,6 +210,13 @@ def run_collection(settings,browser,cancelled,logger=print):
             else:
                 diag['naver']={'status':'disabled'}
             if checkpoint():return output
+
+            if settings.get('krx_enabled') is True and settings.get('naver_enabled',True):
+                def krx():
+                    from krx_daily import collect
+                    return collect(db,cancel,settings.get('krx_stock_codes',['005490']))
+                diag['krx'],_=stage('krx',krx)
+                if checkpoint():return output
 
             def csv():
                 from market_domains import initialize

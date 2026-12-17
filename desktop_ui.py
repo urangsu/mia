@@ -364,6 +364,8 @@ class MainWindow(QMainWindow):
         days.setRange(0, 3650)
         self.fields['lookback_days'] = days
         form.addRow('수집 기간 (일)', days)
+        self.fields['krx_enabled'] = QCheckBox('KRX 국내 종가 누락 보완 (NAVER 사용 시 · 키 필요)')
+        form.addRow('선택 수집', self.fields['krx_enabled'])
         sources = QHBoxLayout()
         for key, label in (('fmb_enabled', 'Fastmarkets'), ('fx_enabled', 'SMBS 환율'), ('lme_enabled','LME 공식가격 · 공개 표'),('smm_enabled','SMM 공개 평균 · 탄산리튬/황산니켈/코발트'),('naver_enabled', 'NAVER 일별 종가 · 로그인 불필요'),('fdr_enabled','FDR/Yahoo · 선택 사항')):
             field = QCheckBox(label)
@@ -426,7 +428,7 @@ class MainWindow(QMainWindow):
         for key, field in self.fields.items():
             value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '08:30' if key == 'v37_auto_time' else '')
             if isinstance(field, QCheckBox):
-                field.setChecked(bool(value))
+                field.setChecked(settings.get(key) is True if key=='krx_enabled' else bool(value))
             elif isinstance(field, QSpinBox):
                 field.setValue(int(value))
             else:

@@ -1602,7 +1602,9 @@ def save_sqlite(db: Path,prices: list[Price],inventory:list[dict],diagnostics:di
                 cx.execute("""INSERT INTO instruments(workspace_id,symbol,description,unit)
                  VALUES(?,?,?,?) ON CONFLICT(workspace_id,symbol,description,unit)
                  DO UPDATE SET last_seen=CURRENT_TIMESTAMP""",(workspace_id,code,desc,unit))
+        from metal_quality import check_contract
         for p in prices:
+            check_contract(cx,workspace_id,p)
             carried_mid = p.mid
             if carried_mid is None:
                 previous = cx.execute('''SELECT low,mid,high FROM prices WHERE

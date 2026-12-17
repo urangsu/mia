@@ -127,6 +127,7 @@ class ReportTests(unittest.TestCase):
             early=m.build_context(t,end='2026-10-15')
             self.assertTrue(all(r[2] is None for r in early.tables['보고용_시장지표'][1:]))
 
+    @patch('report_exports.IS_WINDOWS',False)
     def test_exports_exact_same_cells_and_frozen_after_db_change(self):
         import report_model as m
         from report_exports import export_reports,display_value

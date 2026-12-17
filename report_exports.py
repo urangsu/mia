@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from datetime import datetime
 import os
+IS_WINDOWS = os.name == 'nt'
 import tempfile
 from decimal import Decimal
 from report_model import canonical_json,make_workbook_sheets,REPORT_NAMES,source_summary
@@ -42,11 +43,14 @@ def export_html(context,path,*,briefing=None):
             body.append(cells)
         audit_tables.append(dict(name=name,headers=rows[0],rows=body))
     from market_domains import rate_cards
+    from report_presentation import metal_sections
+    tables = html_tables(context)
+    sections = [section for table in tables if table['kind']=='metals' for section in metal_sections(table)]
     rates=rate_cards(context)
     for card in rates:
         if card.get('change','').startswith('-'):card['change']='△'+card['change'][1:]
     rendered=env.get_template('report_template.html').render(context=context,rate_cards=rates,
-        tables=html_tables(context),audit_tables=audit_tables,source_rows=source_summary(context.source_dates),
+        tables=tables,metal_sections=sections,audit_tables=audit_tables,source_rows=source_summary(context.source_dates),
         capture_label=capture_label([context.as_of]),briefing=briefing or {})
     _atomic(path,lambda p:p.write_text(rendered,encoding='utf-8'))
     return str(path)
@@ -66,7 +70,9 @@ def export_pptx(context,path):
     # Every table remains native/editable. Eight-row pages leave room for wrapped
     # units/source URLs and the two distinct closing dates, without tiny fonts.
     ordered=[name for name in REPORT_NAMES if name in context.tables]
-    ordered.extend(name for name in context.tables if name not in REPORT_NAMES)
+    # Full diagnostic histories belong in HTML and reporting Excel, not slide decks.
+    ordered.extend(name for name in context.tables if name not in REPORT_NAMES
+                   and name not in ('금속_자료상태','LME_스프레드','KRX_일별원본'))
     for name in ordered:
         if name=='보고용_종합':continue
         rows=context.tables[name];body=rows[1:]
@@ -122,7 +128,7 @@ def export_excel(context,path,*,accumulation=False):
         from report_model import make_accumulation_sheets
         sheets=make_accumulation_sheets(context)
     else:sheets=make_workbook_sheets(context)
-    if os.name=='nt':
+    if IS_WINDOWS:
         from excel_secure import write_com_sheets
         write_com_sheets(Path(path),sheets)
     else:

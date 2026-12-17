@@ -69,11 +69,15 @@ def checkpoint_prices(cx,workspace_id,prices,inventory):
     # A checkpoint is advanceable only when every discovered code yielded a price
     # and virtualization reported no uncertainty. Missing codes trigger full repair.
     expected={c for w in inventory for c in w.get('codes',[])}
-    actual={p.symbol for p in prices}
+    from metal_quality import verified_days
+    days=verified_days(prices)
+    actual=set(days)
+    expected.update(row[0] for row in cx.execute(
+        'SELECT symbol FROM source_checkpoints WHERE workspace_id=?',(workspace_id,)))
     if not expected or expected-actual or any(w.get('scroll_caps') for w in inventory):
         cx.execute('DELETE FROM source_checkpoints WHERE workspace_id=?',(workspace_id,));return
     for symbol in actual:
-        latest=max(p.date for p in prices if p.symbol==symbol)
+        latest=days[symbol]
         cx.execute('''INSERT INTO source_checkpoints VALUES(?,?,?,?) ON CONFLICT(workspace_id,symbol)
-            DO UPDATE SET last_assessment_date=MAX(last_assessment_date,excluded.last_assessment_date),
+            DO UPDATE SET last_assessment_date=excluded.last_assessment_date,
             last_verified_at=excluded.last_verified_at''',(workspace_id,symbol,latest,now()))

@@ -30,6 +30,7 @@ class ControllerTests(unittest.TestCase):
         with patch('pipeline_v37.run_collection',return_value={'diag':{'status':'complete','warnings':[]}}) as collect:
             self.service.run('collect_public',self.cfg)
         self.assertFalse(collect.call_args.args[0]['smm_enabled'])
+        self.assertTrue(collect.call_args.args[0]['naver_force'])
 
     def test_snapshot_does_not_save_settings_or_create_db(self):
         self.cfg['workspace_url']=self.m.core.WORKSPACE_URL

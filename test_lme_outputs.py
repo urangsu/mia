@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 class LMEOutputTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class LMEOutputTests(unittest.TestCase):
         lme_official.save_rows(core.path_bundle(Path(folder))['db'],rows)
         return report_model.build_context(folder,captured_at='2026-10-27T08:30:00+09:00')
 
+    @patch('report_exports.IS_WINDOWS',False)
     def test_lme_native_pptx_cells_match_same_html_xlsx_json_snapshot(self):
         import report_exports
         from openpyxl import load_workbook
