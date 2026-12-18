@@ -27,6 +27,14 @@ class CurrentCapDOMTests(unittest.TestCase):
         self.assertEqual(row['status'],'unverified')
         self.assertFalse(json.loads(row['raw_json'])['close_verified'])
 
+    def test_linked_cells_with_watch_column_and_split_digits(self):
+        page=self.page().replace('<tr role="button"><td>', '<tr><td>관심</td><td>').replace(
+            '<th>종목명', '<th></th><th>종목명').replace('테스트전자</td>',
+            '<a href="/domestic/stock/005930/price?exchange=krx">테스트전자</a></td>')
+        result=parse_capitalization(page)
+        self.assertEqual(result['rows'][0]['price'],'123000')
+        self.assertFalse(parse_capitalization(page.replace('/005930/', '/000660/'))['rows'])
+
     def test_non_all_scope_does_not_create_top_ten(self):
         self.assertEqual(parse_capitalization(self.page('false'))['rows'],[])
 

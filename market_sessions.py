@@ -34,10 +34,19 @@ def session_finished(name,market_date,captured_at):
 
 
 def expected_pair(name,captured_at):
-    stamp=capture_time(captured_at)
+    return _expected_pair(name,capture_time(captured_at))
+
+
+@lru_cache(maxsize=64)
+def _expected_pair(name,stamp):
     calendar=_calendar(name,stamp.year)
     days=calendar.sessions_in_range((stamp.date()-timedelta(days=45)).isoformat(),stamp.date().isoformat())
-    closed=[day.date().isoformat() for day in reversed(days)
-            if session_finished(name,day.date().isoformat(),stamp)]
+    closed=[]
+    for day in reversed(days):
+        actual = day.date().isoformat()
+        if session_finished(name,actual,stamp):
+            closed.append(actual)
+            if len(closed)==2:
+                break
     if len(closed)<2:raise ValueError('두 종료 거래일을 확인하지 못했습니다: '+name)
     return tuple(closed[:2])

@@ -51,14 +51,29 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
 .rail-controls{display:flex;gap:4px;flex:none}
 .rail-controls[hidden]{display:none}
 .rail-controls button{min-width:44px;width:44px;padding:0;font-size:25px;line-height:1}
-#metal-grid{border:0;overflow:visible}
-table.metals{display:block}
-.metals>tbody{--metal-columns:4;display:grid;grid-template-columns:repeat(var(--metal-columns),minmax(0,1fr));width:100%;gap:12px;padding:0}
-.metals>tbody>tr:not(.history-row){position:relative;padding:8px 12px 12px;width:auto;min-height:112px;background:var(--base);border-color:var(--line)}
-.metals .history-row{grid-column:1/-1;display:block;min-width:0}
-.metals .history-row[hidden]{display:none}
-.metals .history-row>td{display:block;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--base)}
-.metals .history-data thead{position:static;width:auto;height:auto;clip-path:none}
+#metals{scroll-margin-top:72px}
+#metal-grid>section{min-width:0}
+#metal-grid>section:only-child{grid-column:1/-1}
+.metal-list{font-size:14px}
+.metal-list th{background:transparent}
+.metal-list>tbody>tr:not(.history-row)>td{padding:8px 10px;border-bottom:1px solid var(--line)}
+.metal-list .name{white-space:normal;min-width:140px;word-break:keep-all}
+.metal-list>tbody>tr:not(.history-row){height:60px}
+.metal-list .cell-label{min-height:44px}
+@media(max-width:600px){
+  .metal-list>tbody>tr:not(.history-row)>td{padding:6px 4px}
+  .metal-list .metal-mark,.metal-list .item-cue{display:none}
+  .metal-list .date{font-size:12px}
+  .metal-list .name{min-width:88px}
+}
+.metal-list .date{color:var(--muted);white-space:nowrap}
+.metal-list .numeric{font-weight:650;white-space:nowrap}
+.metal-list .history-toggle,.metal-list .item-link{display:inline-flex;align-items:center;gap:7px;white-space:normal}
+.metal-list .item-cue{font-size:12px;color:var(--link);white-space:nowrap}
+.metal-list .history-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+.metal-list .history-data{max-height:180px}
+.metal-list .history-row>td{white-space:normal;padding:12px}
+@media(max-width:1100px){ #metal-grid{grid-template-columns:1fr;gap:0}}
 .history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .history-heading .history-title{margin:0}
 .history-close{min-width:80px;flex:none}
@@ -72,16 +87,6 @@ table.metals{display:block}
 .report-disclosure>summary:hover{background:var(--hover);color:var(--text)}
 .disclosure-action{white-space:nowrap;color:var(--muted)}
 .disclosure-count{color:var(--muted);font-weight:400;margin-left:4px}
-.metals>tbody>tr>td{padding:0}
-.metals>tbody>tr>td:first-child{min-width:0}
-.metals>tbody>tr>td:nth-child(2){font-size:24px;margin:4px 0;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
-.metals td.date{display:block;font-size:14px;color:var(--muted);margin-top:auto}
-.metals td.date::before{content:'고시 ';color:var(--muted)}
-.metals .item-link,.metals .history-toggle{width:100%;font-weight:600;font-size:14px}
-.metals .item-cue{font-size:13px}
-.quote-action :is(.item-link,.history-toggle)::after{content:'';position:absolute;inset:0;border-radius:8px}
-.metals>tbody>tr.quote-action:is(:hover,:focus-within){background:var(--hover);border-color:var(--line)}
-.metals>tbody>tr.quote-action:active,.metals>tbody>tr.quote-action:has([aria-expanded="true"]){background:var(--hover);border-color:var(--focus)}
 .history-plot{position:relative;min-width:0}
 .history-title{font-size:18px;margin:0 0 12px}
 .history-axis line{stroke:var(--line);stroke-width:1}
@@ -96,16 +101,10 @@ table.metals{display:block}
 #daily-briefing li,#research-links li{margin:4px 0;overflow-wrap:anywhere}
 #research-links time{color:var(--muted);font-size:14px;margin-inline-start:8px;white-space:nowrap}
 @media(max-width:780px){.market-board{grid-template-columns:minmax(0,1fr);gap:0}}
-@media(max-width:920px){.metals>tbody{--metal-columns:2}}
 @media(max-width:640px){
   main{padding:16px 16px 32px}
   .report-nav{gap:0 2px;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
   .report-nav a{padding:0 8px;flex:none}
-  .metals>tbody{gap:8px}
-  .metals>tbody>tr:not(.history-row){padding:8px;min-height:128px}
-  .metals .history-toggle,.metals .item-link{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 6px}
-  .metals .item-cue{grid-column:2;margin-inline-start:0}
-  .metals>tbody>tr>td:nth-child(2){font-size:clamp(16px,4.6vw,23px)}
   .history-heading{align-items:flex-start}
   .table-wrap .name{min-width:124px}
   .history-tooltip{left:50%;white-space:normal;max-width:calc(100% - 16px)}
@@ -121,9 +120,86 @@ table.metals{display:block}
   main{max-width:none;padding:0}
   .market-board{display:block}
   #metal-grid{overflow:visible;max-width:none}
-  .metals>tbody>tr:not(.history-row){min-height:0;flex-basis:200px}
 }
 
 .source-dates th[scope="row"]{text-align:left;font-weight:600}
 .source-dates details{border:0;padding:0;max-width:32ch;white-space:normal;line-height:1.6}
 .source-dates summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.metal-list .date .cell-label{min-height:0}
+.metal-list .date .cell-note{font-size:12px;color:#955207}
+:root[data-theme="dark"] .metal-list .date .cell-note{color:#ffbc72}
+@media(max-width:420px){
+  #metals .metal-list .name{min-width:0;overflow-wrap:anywhere}
+  #metals .metal-list .numeric{font-size:13px}
+  #metals .metal-list th{padding:8px 4px}
+  #metals .metal-list .item-link,#metals .metal-list .history-toggle{font-size:13px;gap:0}
+  #metals .metal-list .date .cell-label{font-size:12px}
+}
+
+/* Above-the-fold watchlist, with native offline price disclosure. */
+#watch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;margin:0 0 36px;scroll-margin-top:62px}
+.quote{min-width:0;--accent:#427be0;border:1px solid var(--line);border-radius:20px;background:var(--base);padding:20px;box-shadow:0 5px 18px #16294609;font-variant-numeric:tabular-nums;break-inside:avoid}
+.quote[data-mark="Ni"]{--accent:#11968c}
+.quote[data-mark="Co"]{--accent:#eb802b}
+.quote[data-mark="Li"]{--accent:var(--text)}
+.metal-mark[data-mark="Ni"]{background:#107f77;color:white}
+.metal-mark[data-mark="Co"]{background:#ff9b4a;color:#311700}
+.metal-mark[data-mark="Li"],.metal-mark[data-mark="LC"]{background:white;color:black;border:1px solid #c4cbd3}
+.metal-mark[data-mark="$"]{background:#2263c7;color:white}
+.quote-name,.quote-delta,.quote-point{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.quote-name{font-size:18px;font-weight:700}
+.quote-name .metal-mark{width:34px;height:34px;flex-basis:34px;font-size:14px}
+.quote time,.quote small,.quote-source,.quote summary,.quote-point{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:0}
+.quote time,.quote-delta small,.quote-point b{margin-left:auto}
+.quote-value{margin:18px 0 6px;font-size:clamp(28px,2.6vw,36px);font-weight:700;letter-spacing:-1.2px;line-height:1.2}
+.quote-value small{font-size:14px}
+.quote-delta{font-size:14px;font-weight:650;color:var(--muted)}
+.quote-delta.rise{color:var(--up)}
+.quote-delta.fall{color:var(--down)}
+.quote .spark{display:block;width:100%;height:82px;margin:14px 0 8px;color:var(--accent);line-height:82px;text-align:center}
+.quote details{padding:0;margin:10px 0 0;border:0;border-top:1px solid var(--line);background:none;border-radius:0}
+.quote summary{cursor:pointer;padding:10px 0 0;min-height:0}
+.quote-point{padding-top:6px}
+.quote-point b{color:var(--text)}
+@media screen and (max-width:1100px){ #watch{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:620px){ #watch{gap:8px}.quote{padding:12px;border-radius:14px}.quote-name{font-size:15px;gap:4px}.quote-name .metal-mark{width:24px;height:24px;flex-basis:24px;font-size:11px}.quote time,.quote-delta small{width:100%}.quote-value{font-size:22px;margin-top:10px}.quote-value small{display:block;font-size:12px}.quote .spark{height:54px}.quote-delta{font-size:12px;gap:2px}.quote-source{min-height:36px}}
+@media print{ #watch{gap:6px;break-inside:avoid}.quote{padding:9px;box-shadow:none}.quote-value{font-size:21px}.quote-name{font-size:14px}.quote details{display:none}.quote .spark{height:56px}}
+
+.market-tag{font-size:.83em;color:var(--muted);font-weight:550}
+.quote-name .market-tag{margin-left:-6px}
+.quote-name{gap:6px;font-size:17px}
+.quote-spec{margin:6px 0 12px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+.metal-list .quote-action,.history-data tbody tr{cursor:pointer}
+.history-data tbody tr:is(:hover,:focus){background:var(--hover)}
+.mini-plot{position:relative}
+.mini-plot svg,.history-chart{touch-action:pan-y;cursor:crosshair}
+.mini-tip,.history-tooltip{font-size:12px;white-space:nowrap;pointer-events:none}
+.mini-tip{position:absolute;top:-5px;left:50%;transform:translateX(-50%);padding:4px 8px;color:var(--text);background:var(--base);border:1px solid var(--line);border-radius:7px;box-shadow:0 2px 7px #0001}
+.history-plot.inspecting .history-tooltip:not([hidden]){opacity:1}
+@media(max-width:620px){.quote-name{font-size:14px;gap:4px}.quote-name .market-tag{margin-left:-3px}.mini-tip{font-size:11px;white-space:normal;min-width:95%;text-align:center}}
+
+.quote:has(details),.quote summary{cursor:pointer}
+.quote details{cursor:auto}
+.history-toggle,.history-row,.history-close{scroll-margin-top:76px}
+
+.metal-mark{font-size:12px}.quote-name .metal-mark{font-size:15px}
+.metal-mark[data-mark="LH"]{background:white;color:black;border:1px solid #c4cbd3}
+.contracts td,.contracts th{font-variant-numeric:tabular-nums;text-align:right;padding:9px 6px}
+.contracts td:first-child,.contracts th:first-child{text-align:left}
+.contracts .fourth{background:var(--panel);color:var(--link);font-weight:700}
+.curve{display:block;width:100%;color:var(--link)}
+#futures details{margin:4px 0}#futures summary{cursor:pointer;font-weight:600;font-size:14px}
+#metal-grid section{margin-bottom:22px}
+@media(max-width:620px){.quote-name .metal-mark{font-size:12px}.contracts td,.contracts th{font-size:12px;padding:7px 3px}}
+
+#metal-grid>div{min-width:0}#metal-grid .metal-list{table-layout:auto}
+@media (max-width:620px){.contracts{min-width:0}.contracts .cell-note{white-space:normal}}
+
+.future-row{cursor:pointer}
+.future-row:hover,.future-detail>td{background:var(--panel)}
+.future-toggle{display:inline-flex;align-items:center;gap:5px;border:0;background:none;font-weight:600;padding:0;min-height:26px;color:var(--text)}
+.future-toggle .future-arrow{display:inline-block;color:var(--link)}
+.future-toggle[aria-expanded=true] .future-arrow{transform:rotate(180deg)}
+.contracts .future-detail>td{white-space:normal;text-align:left;padding:12px}
+.future-detail table{width:100%;min-width:0}
+.future-detail h3{margin:6px 0;font-size:16px}

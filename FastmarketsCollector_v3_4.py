@@ -77,8 +77,8 @@ RANGE_RE = re.compile(r"^\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:-|–|—|to)\s*([+-]?[
 
 
 def config_load() -> dict:
-    defaults = {"data_dir": str(DEFAULT_DATA), "lookback_days": 31, "auto_time": "08:30", "workbook_path":"", "workspace_url":WORKSPACE_URL, "ecm_search":"금속 가격 현황", "ecm_title":"(리뉴얼)금속 가격 현황", "maximize_chrome":True}
-    defaults['v37_auto_time']='08:30'
+    defaults = {"data_dir": str(DEFAULT_DATA), "lookback_days": 31, "auto_time": "07:50", "workbook_path":"", "workspace_url":WORKSPACE_URL, "ecm_search":"금속 가격 현황", "ecm_title":"(리뉴얼)금속 가격 현황", "maximize_chrome":True}
+    defaults['v37_auto_time']='07:50'
     from app_settings import load
     return load(CONFIG_PATH, defaults)
 
@@ -598,7 +598,9 @@ return (() => {
     list.forEach((g,i)=>g.setAttribute('data-fm-collector-grid',String(i)));
     widgets.push({id,title,gridCount:list.length});
   }
-  return {url:location.origin+location.pathname, title: document.title, widgets};
+  const panels=[...document.querySelectorAll('fui-widget')];
+  const expected=panels.filter(p=>p.querySelector('.title-text')).length;
+  return {url:location.origin+location.pathname, title: document.title, widgets, expected};
 })();
 """
 
@@ -625,8 +627,10 @@ return (() => {
     // Actual/Forecasts live inside a clickable dropdown, not necessarily aria-selected.
     const ctl=panel.querySelector('fui-price-calculation-type-dropdown .mdc-button__label');
     const label=txt(ctl).trim();
-    if(/^(Actual|Forecasts?)$/i.test(label))mode=label;
+    if(/^(Actual|Forecasts?|Monthly Average)$/i.test(label))mode=label;
   }
+  const historyMode=txt(panel.querySelector('fui-price-history-header')).replace(/arrow_drop_down/g,' ').trim();
+  if(!mode && /^Historic price\s*-\s*Actual$/i.test(historyMode))mode='Actual';
   const chartRows=[...panel.querySelectorAll('[data-testid="price-history-row"]')].map(e=>{
     const p=e.querySelector('.price-col .price[title],.price-col [title]');
     return {date:txt(e.querySelector('.date-col')),priceTitle:p?.getAttribute('title')||'',
@@ -915,6 +919,10 @@ class PortOwnershipError(SessionError):
     """디버그 포트 소유자를 검증하지 못했거나 전용 Chrome이 아닌 경우."""
 
 
+class BrowserClosed(PortOwnershipError):
+    """Confirmed absent listener and CDP endpoint. Safe to restart our own profile."""
+
+
 def _canonical_path(path):
     return os.path.normcase(os.path.normpath(os.path.abspath(os.path.expandvars(str(path).strip().strip('"')))))
 
@@ -1148,6 +1156,8 @@ class ChromeSession:
                     raise
                 self.notify('9444 포트 소유자 조회 일시 실패 → 1회 재확인')
                 time.sleep(.2)
+        if not owners and info is None and cdp_version(expected_port) is None:
+            raise BrowserClosed(f"전용 Chrome 종료 감지 ({expected_port})")
         # no owner with working port = inconsistent result, treat as unsafe
         verify_chrome_owner(owners, CHROME_PROFILE, expected_port)
         info=cdp_version(expected_port)
@@ -1162,13 +1172,20 @@ class ChromeSession:
     def connect(self):
         # Reuse must pass exactly the same ownership gate as a new connection.
         if self.driver:
-            self._validate_listener()
+            old_identity=self._cdp_identity
             try:
-                if self.driver.window_handles:
+                self._validate_listener()
+                if not old_identity or old_identity==self._cdp_identity:
                     self.ensure_tab()
                     return self.driver
-            except Exception:
+            except BrowserClosed:
+                self.notify("전용 Chrome이 닫혀 연결을 새로 만듭니다.")
+            except PortOwnershipError:
                 self.detach()
+                raise
+            except SessionError:
+                self.notify("이전 Chrome 연결을 정리합니다.")
+            self.detach()
         try:
             import selenium
         except ImportError as e:
@@ -1367,27 +1384,33 @@ class ChromeSession:
         started=time.perf_counter()
         d=self.connect()
         if not self.workspace_is_open():
-            if not self.open_workspace(*credentials_get(),wait_seconds=8):
+            if not self.open_workspace(*credentials_get(),wait_seconds=25):
                 raise SessionError("기획재무그룹 작업공간에 로그인되지 않았습니다.")
+            d=self.driver
         self.notify(f"FMB 작업공간 위젯 탐색: {current_workspace()[1]} (기본 작업공간 {WORKSPACE_ID})")
         try:
             if config_load().get('maximize_chrome',True):d.maximize_window()
         except Exception as exc:self.notify('전용 Chrome 최대화 미적용: '+type(exc).__name__)
         result={};widgets=[]
         # Wait only for a stable DOM rather than a fixed long login delay.
-        last_count=-1;stable=0;deadline=time.monotonic()+6
+        last_layout=None;stable=0;deadline=time.monotonic()+15
         while time.monotonic()<deadline:
+            if cancelled.is_set():raise SessionError("사용자가 수집을 중단했습니다.")
             result=d.execute_script(INVENTORY_JS)
             widgets=result.get("widgets") or []
-            if len(widgets)==last_count and widgets:stable+=1
+            layout=tuple((w['title'],w.get('gridCount',0)) for w in widgets)
+            if layout==last_layout and widgets:stable+=1
             else:stable=0
-            last_count=len(widgets)
-            if stable>=3:break
+            last_layout=layout
+            ready=len(widgets)>=result.get('expected',0)
+            if ready and stable>=8 and any('BMS-' in w['title'] or 'black mass' in w['title'].lower() for w in widgets):break
             time.sleep(.3)
         if not widgets:
             raise SessionError("위젯 0개: 로그인/로딩/DOM 변경 여부를 확인하세요.")
         snapshot={"url":result.get("url"),"timestamp":datetime.now().isoformat(),"widgets":[]}
         anomalies=[]
+        if len(widgets)<result.get('expected',0):
+            anomalies.append(f"FMB 위젯 로딩 미완료: {len(widgets)}/{result['expected']}개 확인")
         for ix,meta in enumerate(widgets):
             if cancelled.is_set():raise SessionError("사용자가 수집을 중단했습니다. 기존 DB는 변경하지 않았습니다.")
             self._validate_listener(allow_cache=True)
@@ -1397,6 +1420,16 @@ class ChromeSession:
             self.notify(f"위젯 {ix+1}/{len(widgets)}: {meta['title']}")
             merged={}
             sample=d.execute_script(SAMPLE_JS,widget_id)
+            if sample.get('mode')=='Monthly Average' and not sample.get('chartRows'):
+                self.notify('일일 수집에서 월평균 표 제외: '+meta['title'])
+                continue
+            if len(sample.get('grids',[]))==1 and not sample.get('chartRows'):
+                first=[r for grid in sample['grids'] for r in grid.get('rows',[])[:1]]
+                if any(any(c.get('colId')=='date' and re.search(r'\(f\)\s*$',c.get('text',''),re.I)
+                           for c in row.get('cells',[])) and any(c.get('colId')=='price' for c in row.get('cells',[]))
+                       for row in first):
+                    self.notify('월별 전망 전용 표 제외: '+meta['title'])
+                    continue
             if sample.get("missing"):
                 anomalies.append(f"위젯 {meta['title']}: DOM 재생성으로 탐색 실패")
                 continue
@@ -1510,7 +1543,7 @@ class ChromeSession:
                 self.notify(f"  진단 {w['widget']}: 행 {stats['rows_total']}건; "
                     f"날짜없음 {stats['date_missing']}, 날짜범위밖 {stats['date_outside_period']}, "
                     f"숫자셀없음 {stats['no_numeric_prices']}, 정상매핑 {stats['rows_accepted']}")
-        all_titles=" ".join(w.get("title","")+" "+" ".join(w.get("description_by_code",{}).values()) for w in inventory).lower()
+        all_titles=" ".join((w.get("widget") or w.get("title",""))+" "+" ".join(w.get("description_by_code",{}).values()) for w in inventory).lower()
         present_titles=" ".join(p.widget+" "+p.description for p in prices).lower()
         for label, tokens in (("탄산리튬",("탄산리튬","lithium carbonate")),
                               ("코발트",("코발트","cobalt")),
@@ -1519,6 +1552,8 @@ class ChromeSession:
                 warnings.append(f"{label}: 해당 위젯/종목을 발견하지 못했습니다.")
             elif not any(t in present_titles for t in tokens):
                 warnings.append(f"{label}: 위젯은 발견했으나 가격 수집 결과가 없습니다.")
+        if not any(code.startswith('MB-BMS-') for w in inventory for code in w.get('codes',())):
+            warnings.append('블랙매스: 이번 FMB 화면에 MB-BMS 위젯이 없습니다. 구독 작업공간의 품목과 로딩 상태를 확인하세요.')
         warnings=sorted(set(warnings+anomalies))
         coverage=coverage_report(prices,inventory,stored_symbols(folder))
         if coverage['previous_missing']:
@@ -1602,7 +1637,9 @@ def save_sqlite(db: Path,prices: list[Price],inventory:list[dict],diagnostics:di
                 cx.execute("""INSERT INTO instruments(workspace_id,symbol,description,unit)
                  VALUES(?,?,?,?) ON CONFLICT(workspace_id,symbol,description,unit)
                  DO UPDATE SET last_seen=CURRENT_TIMESTAMP""",(workspace_id,code,desc,unit))
+        from metal_quality import check_contract
         for p in prices:
+            check_contract(cx,workspace_id,p)
             carried_mid = p.mid
             if carried_mid is None:
                 previous = cx.execute('''SELECT low,mid,high FROM prices WHERE
@@ -1647,6 +1684,8 @@ def export_files(folder: Path):
     if not b['db'].exists():raise ValueError('저장된 DB가 없습니다. 먼저 수집하세요.')
     with closing(sqlite3.connect(b["db"])) as cx:
         cx.row_factory=sqlite3.Row
+        if not cx.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='prices'").fetchone():
+            return
         with atomic_text(b['csv'],newline='',encoding='utf-8-sig') as fp:
             writer=csv.writer(fp)
             cols=["symbol","assessment_date","low","mid","high","change_pct","unit",

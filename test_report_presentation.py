@@ -31,10 +31,10 @@ def sample_context():
 
 class ReportPresentationTests(unittest.TestCase):
     def test_reader_market_cap_is_in_trillions_but_audit_is_unchanged(self):
-        body,audit=self.render().split('<details id="source-basis"',1)
-        self.assertIn('1,413.34 조원',body)
+        body=self.render()
+        self.assertIn('1,413 조원',body)
         self.assertNotIn('14,133,379 억원',body)
-        self.assertIn('14,133,379',audit)
+        self.assertNotIn('14,133,379',body)
 
     def test_cobalt_card_and_history_convert_together_without_mutating_input(self):
         from unittest.mock import patch
@@ -46,9 +46,9 @@ class ReportPresentationTests(unittest.TestCase):
         with patch('metal_dashboard.dashboard_data',return_value={'series':[raw]}):
             metal=next(t for t in html_tables(replace(context,tables=_freeze_tables(tables))) if t['kind']=='metals')
         cobalt=next(row for row in metal['rows'] if row[0]['text']=='코발트 현물')
-        self.assertEqual(cobalt[1]['text'],'37.15 $/kg')
-        self.assertEqual(cobalt[0]['history']['unit'],'$/kg')
-        self.assertAlmostEqual(cobalt[0]['history']['points'][0]['value'],16.85/0.45359237)
+        self.assertEqual(cobalt[1]['text'],'37,147.89 USD/t')
+        self.assertEqual(cobalt[0]['history']['unit'],'USD/t')
+        self.assertAlmostEqual(cobalt[0]['history']['points'][0]['value'],16.85/0.00045359237)
         self.assertIsNone(cobalt[0]['history']['points'][1]['value'])
         self.assertEqual(raw['points'][0]['value'],16.85)
         self.assertEqual(raw['unit'],'USD/lb')
@@ -83,20 +83,18 @@ class ReportPresentationTests(unittest.TestCase):
 
     def test_secondary_details_have_visible_open_and_close_actions(self):
         html=self.render()
-        for kind in ('overview','source-basis'):
+        for kind in ('overview',):
             with self.subTest(kind=kind):
                 summary=html.split('id="'+kind+'"',1)[1].split('</summary>',1)[0]
                 self.assertIn('class="disclosure-open">펼치기',summary)
                 self.assertIn('class="disclosure-close">접기',summary)
                 self.assertNotIn(' open',summary.split('>',1)[0])
 
-    def test_all_warnings_and_raw_history_are_only_in_closed_bottom_details(self):
-        html=self.render();body,audit=html.split('<details id="source-basis"',1)
+    def test_html_excludes_warnings_and_raw_history(self):
+        html=body=self.render()
         self.assertNotIn('proxy denied',body)
         self.assertNotIn('2026-09-29',body)
-        self.assertIn('proxy denied',audit)
-        self.assertIn('2026-09-29',audit)
-        self.assertNotIn(' open',audit.split('>',1)[0])
+        self.assertNotIn('source-basis',html)
         self.assertNotIn('content-visibility:visible',html)
 
     def test_main_tables_are_concise_and_names_link_to_sources(self):
@@ -118,7 +116,7 @@ class ReportPresentationTests(unittest.TestCase):
 
     def test_mixed_metal_dates_and_fx_100_jpy_basis_survive(self):
         body=self.render().split('<details id="source-basis"',1)[0]
-        for value in ('2026.10.21','2026.10.27','2026.10.26','원/100¥','$/kg'):
+        for value in ('2026.10.21','2026.10.27','2026.10.26','원/100JPY','USD/t'):
             self.assertIn(value,body)
 
     def test_cap_snapshot_selects_latest_per_stock_not_history_or_duplicates(self):
@@ -172,10 +170,10 @@ class ReportPresentationTests(unittest.TestCase):
         from report_presentation import presentation_tables
         tables=presentation_tables(sample_context())
         metal=next(t for t in tables if t['kind']=='metals')
-        self.assertEqual(metal['rows'][0][1]['text'],'13.7 $/kg')
+        self.assertEqual(metal['rows'][0][1]['text'],'13,700 USD/t')
         self.assertEqual(metal['rows'][0][0]['note'],'')
         fx=next(t for t in tables if t['kind']=='fx')
-        self.assertEqual(fx['rows'][0][1]['text'],'838.3 원/100¥')
+        self.assertEqual(fx['rows'][0][1]['text'],'838.3 원/100JPY')
         self.assertEqual(fx['rows'][0][2]['text'],'-1.53 원')
         market=next(t for t in tables if t['kind']=='market')
         kospi=next(r for r in market['rows'] if r[0]['text']=='코스피')
@@ -187,7 +185,7 @@ class ReportPresentationTests(unittest.TestCase):
         from report_presentation import _value
         self.assertEqual(_value(None,unit='USD/t')['text'],'—')
         self.assertEqual(_value(5,percent=True,unit='%')['text'],'5.0%')
-        self.assertEqual(_value(91,percent=True,unit='% payable')['text'],'91.0% payable')
+        self.assertEqual(_value(91,percent=True,unit='% payable')['text'],'91.0%')
         self.assertEqual(_value(70000,unit='KRW')['text'],'70,000 원')
 
     def test_html_decrease_marker_does_not_change_source_values(self):

@@ -6,6 +6,7 @@ from unittest.mock import patch
 from test_v33 import m, price
 
 
+@patch.object(m,'IS_WINDOWS',False)  # Plain XLSX fixtures, never company Excel COM.
 class WorkbookTests(unittest.TestCase):
     def test_custom_workbook_path_preserves_notes(self):
         import openpyxl

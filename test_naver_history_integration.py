@@ -97,7 +97,8 @@ class HistoryIntegrationTests(unittest.TestCase):
             meta = dict(make_workbook_sheets(context)['보고서_메타'][1:])
             self.assertEqual(meta['NAVER 시총 스냅샷 수집일 (KST)'], '2026-10-26, 2026-10-27')
             html = Path(export_html(context, Path(temp)/'report.html')).read_text(encoding='utf-8')
-            self.assertIn('NAVER 시총 스냅샷</th><td>수집일 (KST)',html)
+            self.assertIn('시총 수집 2026.10.27',html)
+            self.assertNotIn('source-basis',html)
             table=context.tables['보고용_시총']
             self.assertEqual(len(table),2)
             self.assertIsNone(table[1][3])
@@ -138,6 +139,11 @@ class HistoryIntegrationTests(unittest.TestCase):
             self.assertEqual(stocks[1][0],'005490')
             self.assertEqual(stocks[1][2:8],('2026-10-26',120000.0,'2026-10-23',100000.0,20000.0,20.0))
             self.assertEqual(stocks[1][9],'close_pair_naver')
+            old=build_context(temp,captured_at='2026-11-03T08:30:00+09:00')
+            row=old.tables['보고용_주가'][1]
+            self.assertEqual(row[9],'stale_history')
+            self.assertIsNone(row[3])
+            self.assertEqual(row[2],'2026-10-26')
 
     def test_old_daily_table_pair_is_visible_but_not_claimed_current(self):
         import FastmarketsCollector_v3_4 as core
@@ -156,3 +162,22 @@ class HistoryIntegrationTests(unittest.TestCase):
 
 
 if __name__=='__main__': unittest.main()
+
+class RankingRetryTests(unittest.TestCase):
+    def test_rank_timeout_retries_only_prices_from_validated_capture(self):
+        from test_cap_snapshot_compare import capture
+        class TimeoutDriver(Driver):
+            def get(self,url):
+                if 'capitalization' in url: raise TimeoutError()
+                super().get(url)
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Path(tmp)/'test.db'
+            with closing(sqlite3.connect(db)) as cx,cx:
+                n.initialize_schema(cx)
+                row=capture('005930','2026-10-27T08:30:00+09:00','100')
+                cx.execute("INSERT INTO naver_raw_captures(entity,entity_key,captured_at,raw_json,reason) VALUES(:entity,:entity_key,:captured_at,:raw_json,'fixture')",row)
+            with patch.object(n,'PAGES',(n.PAGES[1],)):
+                result=n.collect_and_save(TimeoutDriver(),db,lambda:False,lambda s:None)
+            self.assertEqual(result['status'],'partial')
+            with closing(sqlite3.connect(db)) as cx:
+                self.assertEqual(cx.execute('SELECT stock_code,rank,market_cap FROM equity_rank_snapshots').fetchall(),[('005930',None,None)]*2)

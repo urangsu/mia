@@ -8,7 +8,8 @@ from urllib.parse import urlsplit, parse_qsl
 
 EXTRA_DEFAULTS = dict(settings_version=1, fmb_enabled=True, fx_enabled=True,
                       naver_enabled=True,lme_enabled=True,smm_enabled=True, report_dir='', driver_path='',
-                      representative_symbols=[],fdr_enabled=False,
+                      representative_symbols=[],fdr_enabled=False,krx_enabled=False,
+                      exchange_enabled=False,ak_python='',mail_enabled=False,mail_from='',mail_to='',smm_account='',
                       fdr_stock_codes=['005490'],fdr_timeout=20)
 SECRET = re.compile(r'password|passwd|token|cookie|secret|authorization|api[_-]?key|access[_-]?key', re.I)
 
@@ -61,13 +62,16 @@ def validate(values, action):
     """Return a snapshot; unrelated sources/documents do not gate an action."""
     cfg = deepcopy(values)
     ensure_nonsecret(cfg)
-    for key in ('fmb_enabled', 'fx_enabled', 'naver_enabled','fdr_enabled','lme_enabled','smm_enabled'):
+    for key in ('fmb_enabled', 'fx_enabled', 'naver_enabled','fdr_enabled','lme_enabled','smm_enabled','krx_enabled','mail_enabled','exchange_enabled'):
         if key in cfg and type(cfg[key]) is not bool:
             raise ValueError(key + ': 사용 여부는 참/거짓이어야 합니다.')
     if action in ('collect', 'export', 'reports', 'snapshot', 'history', 'ecm_preview', 'ecm_apply', 'save_settings'):
         if not str(cfg.get('data_dir') or '').strip():
             raise ValueError('자료 저장 폴더를 지정하세요.')
         cfg['data_dir'] = str(Path(cfg['data_dir']).expanduser())
+    if action=='save_settings' and cfg.get('mail_enabled'):
+        from daily_delivery import validate_addresses
+        validate_addresses(cfg)
     if action in ('save_settings', 'collect'):
         try:
             days = int(cfg.get('lookback_days', 31))
@@ -103,7 +107,7 @@ def validate(values, action):
         if not str(cfg.get('ecm_search') or '').strip():
             raise ValueError('ECM 검색어를 입력하세요.')
     if action in ('schedule_register', 'save_settings'):
-        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', str(cfg.get('v37_auto_time', '08:30'))):
+        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', str(cfg.get('v37_auto_time', '07:50'))):
             raise ValueError('예약 시각은 HH:MM 형식으로 입력하세요.')
     return cfg
 

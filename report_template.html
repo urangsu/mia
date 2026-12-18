@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko" data-theme="light">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ context.label }}</title>
+<head><meta name="mia-snapshot" content="{{ context.snapshot_id }}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ context.label }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
 main{max-width:1120px;margin:auto;padding:24px 40px 48px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px}.brand{font-size:14px;letter-spacing:.16em;font-weight:700}
@@ -28,46 +28,67 @@ details{border-top:1px solid var(--line);padding:16px 0}summary{cursor:pointer;f
 </style></head>
 <body>{% include 'report_icons.html' %}<main>
 {% macro icon(name) %}{% if name %}<svg class="metric-icon{% if name in ('us','kr','eu','jp','cn','gb') %} flag{% endif %}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-{{ name }}"/></svg>{% endif %}{% endmacro %}
-{% macro cell_icon(cell) %}{% if cell.metal_mark %}<span class="metal-mark" aria-hidden="true">{{ cell.metal_mark }}</span>{% elif cell.logo %}<span class="stock-logo" aria-hidden="true"><img src="{{ cell.logo }}" width="20" height="20" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" crossorigin="anonymous"></span>{% else %}{{ icon(cell.icon) }}{% endif %}{% endmacro %}
+{% macro cell_icon(cell) %}{% if cell.metal_mark %}<span data-mark="{{ cell.metal_mark }}" class="metal-mark" aria-hidden="true">{{ cell.metal_mark }}</span>{% elif cell.logo %}<span class="stock-logo" aria-hidden="true"><img src="{{ cell.logo }}" width="20" height="20" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" crossorigin="anonymous"></span>{% else %}{{ icon(cell.icon) }}{% endif %}{% endmacro %}
 <div class="toolbar"><span class="brand">MIA / MARKET BRIEF</span><button id="theme-toggle" type="button" aria-label="어두운 테마로 변경" aria-pressed="false">어둡게</button></div>
 <header><p class="lead">금속·원료 시황{% if 'TEST' in context.label %}<span class="preview-badge">합성 데이터 미리보기</span>{% endif %}</p><h1>일일 시장 보고서</h1><p class="meta">{{ capture_label }}</p></header>
-<nav class="report-nav" aria-label="보고서 목차"><a href="#metals">금속</a><a href="#fx">환율</a><a href="#rates">금리</a><a href="#market">시장지표</a><a href="#caps">주가·시가총액</a></nav>
+<nav class="report-nav" aria-label="보고서 목차"><a href="#watch">관심품목</a><a href="#metals">금속</a>{% if metal_sections|selectattr('section','equalto','black')|list %}<a href="#black">BM · 블랙매스</a>{% endif %}{% if exchange.futures or exchange.curves %}<a href="#futures">선물</a>{% endif %}{% for t in metal_sections if t.section=='extra' and t.rows %}<a href="#extra">기타</a>{% endfor %}<a href="#fx">환율</a><a href="#rates">금리</a><a href="#market">시장지표</a><a href="#caps">주가·시가총액</a></nav>
+<section id="watch" aria-label="관심품목">
+{% for c in cards %}
+<article class="quote" data-mark="{{ c.mark }}">
+<div class="quote-name"><span class="metal-mark" data-mark="{{ c.mark }}">{{ c.mark }}</span>{{ c.title }}{% if c.market %}<span class="market-tag">({{ c.market }})</span>{% endif %}<time>{{ c.day }}</time></div>
+<div class="quote-value">{{ c.value }} <small>{{ c.unit }}</small></div>
+<div class="quote-delta {{ c.tone }}">{{ c.change }}{% if c.compare %}<small>{{ c.compare[5:]|replace('-','.') }} 대비</small>{% endif %}</div>
+{% if c.runs %}
+<div class="mini-plot" data-points="{{ c.points|tojson|forceescape }}" data-unit="{{ c.unit }}">
+<svg viewBox="0 0 240 78" class="spark" tabindex="0" role="img" aria-label="{{ c.title }} 관측 추이" preserveAspectRatio="none">
+<defs><linearGradient id="wash{{ loop.index }}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+{% set idx=loop.index %}
+{% for r in c.runs %}
+<polygon points="{{ r.first }},77 {{ r.line }} {{ r.x }},77" fill="url(#wash{{ idx }})"/>
+<polyline points="{{ r.line }}" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" fill="none"/>
+<circle cx="{{ r.x }}" cy="{{ r.y }}" r="3.5" fill="currentColor"/>
+{% endfor %}</svg><span class="mini-tip" hidden></span></div>
+{% else %}<p class="spark">추이 자료 부족</p>{% endif %}
+<div class="quote-source">{{ c.source }}{% if c.code and not c.code.startswith("LME_") %} · {{ c.code }}{% endif %}{% if c.archive %} · 이전 보고서 포함{% endif %}</div>
+{% if c.points %}<details><summary>{{ c.points[0].date[5:]|replace('-','.') }} – {{ c.day[5:]|replace('-','.') }} · 가격 이력 {{ c.points|length }}건</summary>
+{% if c.spec %}<p class="quote-spec">{{ c.spec }}</p>{% endif %}
+{% if c.code %}<p class="quote-source">{{ c.code }} · {{ c.unit }}</p>{% endif %}
+{% for p in c.points|reverse %}<div class="quote-point"><span>{{ p.date }}{% if p.archive %} · 이전{% endif %}</span><b>{{ '{:,.2f}'.format(p.value) if p.value is not none else '—' }}</b></div>{% endfor %}
+</details>{% endif %}
+</article>
+{% endfor %}
+</section>
 {% if briefing is defined and briefing.summary %}<section id="daily-briefing" aria-labelledby="briefing-title"><h2 id="briefing-title">오늘의 요약 <span class="section-note">AI 초안 · 공개 자료 기준</span></h2><ul>{% for point in briefing.summary %}<li>{{ point }}</li>{% endfor %}</ul></section>{% endif %}
+{% macro disclosure_action() %}<span class="disclosure-action"><span class="disclosure-open">펼치기</span><span class="disclosure-close">접기</span><span class="disclosure-arrow" aria-hidden="true"></span></span>{% endmacro %}
 {% macro report_table(table, anchor='') %}
 <section{% if anchor %} id="{{ anchor }}"{% endif %} aria-label="{{ table.name }}"><div class="section-head"><div><h2>{{ table.name }}</h2>{% if table.subtitle %}<p class="subtitle">{{ table.subtitle }}</p>{% endif %}</div></div>
-{% if table.rows %}<div class="table-wrap"{% if table.kind=='metals' %} id="metal-grid"{% endif %} role="region" aria-label="{{ table.name }} 표" {% if table.kind!='metals' %}tabindex="0"{% endif %}><table class="{{ table.kind }}"><thead><tr>{% for heading in table.headers %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead><tbody>
-{% for row in table.rows %}{% set rid='metal-history-' ~ loop.index %}<tr{% if table.kind=='metals' and (row[0].history or row[0].href) %} class="quote-action"{% endif %}>{% for cell in row %}<td class="{{ cell.css }}">{% if cell.history %}<button type="button" class="history-toggle" aria-expanded="false" aria-controls="{{ rid }}"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}<span>{{ cell.text }}</span><span class="item-cue"><span class="disclosure-open">추이</span><span class="disclosure-close">접기</span><span class="disclosure-arrow" aria-hidden="true"></span></span></button>{% elif cell.href %}<a class="item-link" href="{{ cell.href }}" target="_blank" rel="noopener noreferrer"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}<span class="item-label">{{ cell.text }}</span>{% if table.kind=='metals' %}<span class="item-cue">원문 <span aria-hidden="true">↗</span></span>{% else %}<span class="item-cue" aria-hidden="true">↗</span>{% endif %}</a>{% else %}<span class="cell-label"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}{{ cell.text }}</span>{% endif %}{% if cell.note %}<span class="cell-note">{{ cell.note }}</span>{% endif %}</td>{% endfor %}</tr>
-{% if row[0].history %}<tr id="{{ rid }}" class="history-row" hidden data-history="{{ row[0].history|tojson|forceescape }}"><td colspan="{{ table.headers|length }}"><div class="history-heading"><h3 class="history-title" tabindex="-1">{{ row[0].text }} · {{ row[0].history.unit }}</h3><button class="history-close" type="button">차트 접기</button></div><div class="history-toolbar" role="group" aria-label="차트 기간">{% for months,label in [(1,'1개월'),(3,'3개월'),(6,'6개월'),(12,'1년'),(0,'전체')] %}<button class="history-range" type="button" data-months="{{ months }}" aria-pressed="{{ 'true' if months==0 else 'false' }}">{{ label }}</button>{% endfor %}</div><p class="history-readout" aria-live="polite">가격 이력</p><div class="history-layout"><div><svg class="history-chart" viewBox="0 0 900 260" role="img" tabindex="0" aria-label="{{ row[0].text }} 가격 추이. 좌우 방향키로 날짜 이동"><line class="history-grid" x1="48" y1="224" x2="868" y2="224"/><path class="history-line"/><line class="history-cursor" x1="48" y1="20" x2="48" y2="224"/><circle class="history-point" r="4"/></svg><p class="meta history-period"></p></div><div class="history-data" tabindex="0" role="region" aria-label="가격 이력 표"><table><thead><tr><th scope="col">고시일</th><th scope="col">가격 이력</th></tr></thead><tbody></tbody></table></div></div>{% if row[0].href %}<a class="history-source" href="{{ row[0].href }}" target="_blank" rel="noopener noreferrer">원문 보기</a>{% endif %}<p class="meta">검증된 저장 이력만 표시합니다. 빈 날짜와 보류값은 추정하지 않습니다.</p></td></tr>{% endif %}{% endfor %}
+{% if table.rows %}<div class="table-wrap" role="region" aria-label="{{ table.name }} 표" {% if table.kind!='metals' %}tabindex="0"{% endif %}><table class="{{ 'metal-list' if table.kind=='metals' else table.kind }}"><thead><tr>{% for heading in table.headers %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in table.rows %}{% set rid='metal-history-' ~ table.section|default('') ~ '-' ~ loop.index %}<tr{% if table.kind=='metals' and (row[0].history or row[0].href) %} class="quote-action"{% endif %}>{% for cell in row %}<td class="{{ cell.css }}">{% if cell.history %}<button type="button" class="history-toggle" aria-expanded="false" aria-controls="{{ rid }}"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}<span>{{ cell.text }}{% if cell.market %}<span class="market-tag">({{ cell.market }})</span>{% endif %}</span><span class="item-cue"><span class="disclosure-open">추이</span><span class="disclosure-close">접기</span><span class="disclosure-arrow" aria-hidden="true"></span></span></button>{% elif cell.href %}<a class="item-link" href="{{ cell.href }}" target="_blank" rel="noopener noreferrer"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}<span class="item-label">{{ cell.text }}{% if cell.market %}({{ cell.market }}){% endif %}</span>{% if table.kind=='metals' %}<span class="item-cue">원문 <span aria-hidden="true">↗</span></span>{% else %}<span class="item-cue" aria-hidden="true">↗</span>{% endif %}</a>{% else %}<span class="cell-label"{% if cell.detail %} title="{{ cell.detail }}"{% endif %}>{{ cell_icon(cell) }}{{ cell.text }}{% if cell.market %}({{ cell.market }}){% endif %}</span>{% endif %}{% if cell.note %}<span class="cell-note">{{ cell.note }}</span>{% endif %}</td>{% endfor %}</tr>
+{% if row[0].history %}<tr id="{{ rid }}" class="history-row" hidden data-history="{{ row[0].history|tojson|forceescape }}"><td colspan="{{ table.headers|length }}"><div class="history-heading"><h3 class="history-title" tabindex="-1">{{ row[0].text }}{% if row[0].market %}({{ row[0].market }}){% endif %} · {{ row[0].history.unit }}</h3><button class="history-close" type="button">차트 접기</button></div>{% if row[0].spec %}<p class="quote-spec">{{ row[0].spec }}</p>{% endif %}<div class="history-toolbar" role="group" aria-label="차트 기간">{% for months,label in [(1,'1개월'),(3,'3개월'),(6,'6개월'),(12,'1년'),(0,'전체')] %}<button class="history-range" type="button" data-months="{{ months }}" aria-pressed="{{ 'true' if months==0 else 'false' }}">{{ label }}</button>{% endfor %}</div><p class="history-readout" aria-live="polite">가격 이력</p><div class="history-layout"><div><svg class="history-chart" viewBox="0 0 900 260" role="img" tabindex="0" aria-label="{{ row[0].text }} 가격 추이. 좌우 방향키로 날짜 이동"><line class="history-grid" x1="48" y1="224" x2="868" y2="224"/><path class="history-line"/><line class="history-cursor" x1="48" y1="20" x2="48" y2="224"/><circle class="history-point" r="4"/></svg><p class="meta history-period"></p></div><div class="history-data" tabindex="0" role="region" aria-label="가격 이력 표"><table><thead><tr><th scope="col">고시일</th><th scope="col">가격 이력</th></tr></thead><tbody></tbody></table></div></div>{% if row[0].href %}<a class="history-source" href="{{ row[0].href }}" target="_blank" rel="noopener noreferrer">원문 보기</a>{% endif %}<p class="meta">검증된 저장 이력만 표시합니다. 빈 날짜와 보류값은 추정하지 않습니다.</p></td></tr>{% endif %}{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">표시할 자료 없음</p>{% endif %}</section>
 {% endmacro %}
-{% set ns=namespace(seen=[]) %}{% for table in tables if table.kind=='metals' %}{{ report_table(table,'metals') }}{% set ns.seen=ns.seen+['metals'] %}{% endfor %}
-{% if 'metals' not in ns.seen %}<section id="metals"><h2>금속</h2><p class="empty">표시할 자료 없음</p></section>{% endif %}
+{% set ns=namespace(seen=[]) %}
+<div id="metals">
+<div id="metal-grid" class="market-board">
+<div>{% for t in metal_sections if t.section=='base' %}{{ report_table(t,'base') }}{% endfor %}</div>
+<div>{% for t in metal_sections if t.section=='black' %}{{ report_table(t,'black') }}{% endfor %}
+{% if exchange.futures or exchange.curves %}{% include 'exchange_panel.html' %}{% endif %}</div></div>
+{% for t in metal_sections if t.section=='extra' and t.rows %}{{ report_table(t,'extra') }}{% endfor %}
+{% for t in metal_sections if t.section=='remaining' %}<details class="report-disclosure"><summary>그 외 금속·창고증권 {{ disclosure_action() }}</summary>{{ report_table(t,'remaining') }}</details>{% endfor %}
+</div>
 <div class="market-board">
 <div>{% for table in tables if table.kind=='fx' %}{{ report_table(table,'fx' if 'fx' not in ns.seen else '') }}{% set ns.seen=ns.seen+['fx'] %}{% endfor %}
 {% if 'fx' not in ns.seen %}<section id="fx"><h2>환율</h2><p class="empty">표시할 자료 없음</p></section>{% endif %}</div>
-<section id="rates" aria-label="금리"><div class="section-head"><div><h2>채권 · 금리</h2><p class="subtitle">저장된 수익률 · 변동폭은 bp</p></div></div>
+<section id="rates" aria-label="금리"><div class="section-head"><div><h2>채권 · 금리</h2></div></div>
 <div class="table-wrap" role="region" aria-label="채권 수익률 표" tabindex="0"><table class="rates"><thead><tr><th scope="col">채권명</th><th scope="col">수익률</th><th scope="col">전일 대비</th></tr></thead><tbody>
 {% for card in rate_cards %}<tr><td class="name"><span class="cell-label">{{ icon('us' if card.code=='US10Y' else 'kr') }}{{ card.label }}</span></td><td class="numeric">{{ card.value }}</td><td class="numeric {{ card.css }}">{{ card.change or '—' }}</td></tr>{% endfor %}
 </tbody></table></div></section></div>
 {% for table in tables if table.kind in ('market','caps') %}{{ report_table(table, table.kind if table.kind not in ns.seen else '') }}{% set ns.seen=ns.seen+[table.kind] %}{% endfor %}
 {% for kind,title in [('market','시장지표'),('caps','주가·시가총액')] %}{% if kind not in ns.seen %}<section id="{{ kind }}"><h2>{{ title }}</h2><p class="empty">표시할 자료 없음</p></section>{% endif %}{% endfor %}
 {% if briefing is defined and briefing.links %}<section id="research-links" aria-labelledby="research-title"><h2 id="research-title">공식 발행물 <span class="section-note">미국 지질조사국 · 최근 180일</span></h2><ul>{% for item in briefing.links %}<li><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} <span aria-hidden="true">↗</span></a><time datetime="{{ item.date }}">{{ item.date }}</time></li>{% endfor %}</ul></section>{% endif %}
-{% macro disclosure_action() %}<span class="disclosure-action"><span class="disclosure-open">펼치기</span><span class="disclosure-close">접기</span><span class="disclosure-arrow" aria-hidden="true"></span></span>{% endmacro %}
+
 {% if tables|selectattr('overview')|list %}<details id="overview" class="overview report-disclosure"><summary><span>종합표</span>{{ disclosure_action() }}</summary>{% for table in tables if table.overview %}{{ report_table(table) }}{% endfor %}</details>{% endif %}
 <p class="footnote">— 미확인 또는 비교 자료 없음.</p>
-<details id="source-basis" class="audit report-disclosure"><summary><span>자료 상태 · 확인 내역{% if context.warnings %} <span class="disclosure-count">{{ context.warnings|length }}건</span>{% endif %}</span>{{ disclosure_action() }}</summary>
-<p class="meta">Snapshot SHA-256 {{ context.snapshot_id }}</p><p class="meta">{{ capture_label }} · 조회 종료일 {{ context.end }}</p>
-<div class="table-wrap" tabindex="0" role="region" aria-label="출처별 자료 기준">
-<table class="source-dates">
-<thead><tr><th scope="col">출처</th><th scope="col">날짜 기준</th><th scope="col">최근 날짜</th><th scope="col">자료 일수</th></tr></thead>
-<tbody>{% for source,basis,latest,count in source_rows %}
-<tr><th scope="row">{{ source }}</th><td>{{ basis }}</td><td>{{ latest }}</td><td class="numeric">
-{% if count > 1 %}<details><summary>{{ count }}일</summary>{{ context.source_dates[source]|join(', ') }}</details>
-{% elif count %}1일{% else %}—{% endif %}</td></tr>
-{% endfor %}</tbody></table></div>
-{% for warning in context.warnings %}<p class="warning">{{ warning }}</p>{% endfor %}
-{% for table in audit_tables %}<section><h2>원자료 · {{ table.name }}</h2><div class="table-wrap" tabindex="0" role="region" aria-label="{{ table.name }} 원자료"><table><thead><tr>{% for heading in table.headers %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead><tbody>{% for row in table.rows %}<tr>{% for cell in row %}<td class="{{ cell.css }}">{{ cell.text }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endfor %}
-</details>
 </main>
 <script id="report-controls">
 {% include 'report_history.js' %}

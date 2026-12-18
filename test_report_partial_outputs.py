@@ -22,6 +22,7 @@ class PartialReportOutputTests(unittest.TestCase):
             self.assertIn('fixture COM blocked',result['errors']['excel'])
             for key in ('html','pptx','context'):self.assertTrue(Path(result[key]).is_file())
 
+    @patch('report_exports.IS_WINDOWS',False)
     def test_html_failure_does_not_prevent_later_formats(self):
         import report_exports
         with tempfile.TemporaryDirectory() as folder:

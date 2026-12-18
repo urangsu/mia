@@ -1,5 +1,6 @@
 """Read-only model/view tables: sorting and filtering never modify source data."""
 from decimal import Decimal, InvalidOperation
+from report_presentation import _display_unit
 from pathlib import Path
 import re
 from PySide6.QtCore import QAbstractTableModel, Qt, QSortFilterProxyModel, Signal
@@ -130,6 +131,10 @@ class TableModel(QAbstractTableModel):
             return None
         row = self.rows[index.row()]
         value = row[index.column()] if index.column() < len(row) else None
+        if role==Qt.DecorationRole and index.column()==0 and self.headers[0] in ('품목','품목명'):
+            from desktop_watch import badge,palette
+            colors=palette(str(value))
+            return badge(colors) if colors else None
         number = numeric(value)
         if role == Qt.DisplayRole:
             if value is None or value == '':
@@ -253,7 +258,7 @@ class SnapshotSummary(QWidget):
         headers=list(tables.get('보고용_금속시세', [[]])[0]) if tables.get('보고용_금속시세') else []
         code_index=headers.index('코드') if '코드' in headers else 0
         selected = [r for r in rows if str(r[code_index]) in symbols]
-        text = '   /   '.join(f'{r[0]}  {r[2] if r[2] is not None else "미확인"} {r[3]} · {r[1] or "기준일 없음"}' for r in selected[:4] if len(r) >= 4)
+        text = '   /   '.join(f'{r[0]}  {r[2] if r[2] is not None else "미확인"} {_display_unit(r[3])} · {r[1] or "기준일 없음"}' for r in selected[:4] if len(r) >= 4)
         if not symbols:
             lme=[r for r in list(tables.get('보고용_LME',[]))[1:] if len(r)>5 and r[2]=='Cash' and r[3]=='Ask' and r[4] is not None]
             order={'니켈':0,'구리':1,'코발트':2}

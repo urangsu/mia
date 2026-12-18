@@ -99,6 +99,9 @@ class CollectorService:
                         snapshot_id=context.snapshot_id, warnings=list(context.warnings))
             from metal_dashboard import dashboard_data
             data['metals']=dashboard_data(context)
+            from watch_history import attach_history,usd_points
+            attach_history(data['metals']['series'],quotes=getattr(context,'prior_lme',()))
+            data['usd']=usd_points(context._sheets)
             data['source_dates']=dict(context.source_dates)
             return self._result('partial' if context.warnings else 'complete',
                                 '저장된 자료를 읽었습니다.',data,context.warnings)
@@ -128,6 +131,8 @@ class CollectorService:
             import pipeline_v37
             self._pending = None
             if action in ('collect','collect_public'):
+                if action == 'collect_public':
+                    cfg = dict(cfg, naver_force=True)
                 raw = pipeline_v37.run_collection(cfg, self.browser, self._cancel, self._log)
                 diag = raw.get('diag', {})
                 state = 'cancelled' if raw.get('cancelled') else diag.get('status','failed')
@@ -150,7 +155,7 @@ class CollectorService:
                 # A registered task reads saved config, never unsaved desktop drafts.
                 if cfg != self.settings:
                     return self._result('needs_action','자동 실행에 적용할 설정을 먼저 저장하세요.')
-                value = scheduler_v37.register(cfg.get('v37_auto_time','08:30'))
+                value = scheduler_v37.register(cfg.get('v37_auto_time','07:50'))
             elif action == 'schedule_remove':
                 value = scheduler_v37.remove()
             else:

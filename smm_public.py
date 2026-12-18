@@ -73,7 +73,8 @@ def parse(html, *, captured_at=None,source_url=SOURCE_URL):
         match=re.fullmatch('('+NUMBER+r')\s*USD/(?:tonne|t)',_text(cells[2]))
         delta=re.fullmatch(r'([+\-−]?\s*'+NUMBER+')',_text(cells[3]))
         try:
-            day=datetime.strptime(_text(cells[5]),'%m/%d/%Y').date()
+            stamp=_text(cells[5])
+            day=datetime.strptime(stamp,'%Y-%m-%d' if '-' in stamp else '%m/%d/%Y').date()
             if day>captured.astimezone(KST).date() or not match or not delta:raise ValueError('date/unit/value')
             number=Decimal(match[1].replace(',',''))
             if number<=0:raise ValueError('positive price required')

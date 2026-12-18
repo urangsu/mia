@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 from desktop_tables import DataTable, SnapshotSummary, history_rows, ecm_rows, existing_output_paths, concise_feedback, report_summary, collection_issues
 from desktop_metals import MetalPanel
+from desktop_watch import WatchStrip
 from desktop_theme import apply_theme
 from report_model import REPORT_NAMES, source_summary
 
@@ -80,7 +81,7 @@ class MainWindow(QMainWindow):
         self.report_paths = []
         self._snapshot = {}
         self.buttons, self.fields, self.tables = {}, {}, {}
-        self.setWindowTitle('mia · 금속과 시장 자료')
+        self.setWindowTitle('mia · 금속과 시장 자료 · 관심품목')
         self.resize(1320, 920)
         self.setMinimumSize(1060, 760)
         apply_theme(QApplication.instance())
@@ -180,9 +181,20 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.button('snapshot'))
         bar.addWidget(self.button('collect', primary=True))
         layout.addLayout(bar)
+        layout.setSpacing(9)
         self.summary = SnapshotSummary()
         self.summary.cards[2].hide()  # Market/index information belongs on the report page.
-        layout.addWidget(self.summary)
+        self.watch = WatchStrip(self.focus_quote)
+        layout.addWidget(self.watch)
+        shortcuts=QHBoxLayout()
+        for text,group in [('관심품목','관심품목'),('니켈','니켈'),('코발트','코발트'),('리튬','리튬'),
+                           ('기타금속','기타금속'),('BM · 블랙매스','블랙매스'),('환율','USD'),('시장지표','시장지표')]:
+            btn=QPushButton(text)
+            btn.setStyleSheet('padding:5px 9px; font-size:13px;')
+            btn.clicked.connect(lambda checked=False,g=group:self.focus_quote(g,None))
+            shortcuts.addWidget(btn)
+        shortcuts.addStretch()
+        layout.addLayout(shortcuts)
         self.search = QLineEdit()
         self.search.setPlaceholderText('종목 · 기준일 · 출처 · 상태 검색')
         self.search.setClearButtonEnabled(True)
@@ -214,6 +226,7 @@ class MainWindow(QMainWindow):
         self.details_panel=QWidget()
         details_layout=QVBoxLayout(self.details_panel)
         details_layout.setContentsMargins(0,0,0,0)
+        details_layout.addWidget(self.summary)
         self.snapshot_warning = QLabel('자료 없음 · 수집 결과와 기준일을 확인하세요.')
         self.snapshot_warning.setObjectName('muted')
         self.snapshot_warning.setWordWrap(True)
@@ -229,6 +242,20 @@ class MainWindow(QMainWindow):
         self.details_panel.hide()
         self.details_toggle.toggled.connect(self.details_panel.setVisible)
         self.details_toggle.toggled.connect(lambda opened:self.details_toggle.setArrowType(Qt.DownArrow if opened else Qt.RightArrow))
+
+    def focus_quote(self,title,identity):
+        self.search.clear()
+        if title=='시장지표':
+            self.nav.setCurrentRow(1)
+            self.report_tabs.setCurrentWidget(self.tables['보고용_시장지표'])
+            return
+        if title=='USD':
+            self.dashboard_tabs.setCurrentWidget(self.tables['보고용_환율'])
+            return
+        self.dashboard_tabs.setCurrentWidget(self.metals)
+        self.metals.group.setCurrentText('리튬' if title=='탄산리튬' else title)
+        idx=self.metals.product.findData(identity) if identity else -1
+        if idx>=0:self.metals.product.setCurrentIndex(idx)
 
     def _reports(self):
         layout = self.page('자료·보고서', '저장된 DB로 출력을 다시 만듭니다. 아래 필터는 보고서에만 적용되며 누적 원본을 줄이지 않습니다.')
@@ -364,6 +391,8 @@ class MainWindow(QMainWindow):
         days.setRange(0, 3650)
         self.fields['lookback_days'] = days
         form.addRow('수집 기간 (일)', days)
+        self.fields['krx_enabled'] = QCheckBox('KRX 국내 주가·지수 우선 / NAVER 보완 · 배출권')
+        form.addRow('선택 수집', self.fields['krx_enabled'])
         sources = QHBoxLayout()
         for key, label in (('fmb_enabled', 'Fastmarkets'), ('fx_enabled', 'SMBS 환율'), ('lme_enabled','LME 공식가격 · 공개 표'),('smm_enabled','SMM 공개 평균 · 탄산리튬/황산니켈/코발트'),('naver_enabled', 'NAVER 일별 종가 · 로그인 불필요'),('fdr_enabled','FDR/Yahoo · 선택 사항')):
             field = QCheckBox(label)
@@ -394,6 +423,23 @@ class MainWindow(QMainWindow):
         for action in ('connect', 'diagnose', 'credentials_save', 'credentials_delete'):
             row.addWidget(self.button(action))
         form.addRow(row)
+        form = group('거래소 · 인증 정보')
+        self.fields['exchange_enabled']=QCheckBox('GFEX·SHFE 월물 / 창고증권 / 니켈 재고 (SMM 선택 시)')
+        form.addRow(self.fields['exchange_enabled'])
+        self.secrets={}
+        for key,label in [('ak_python','AKShare Python 경로'),('smm_account','SMM 로그인 이메일'),('mail_from','Gmail 발신자'),('mail_to','보고서 수신자')]:
+            self.fields[key]=QLineEdit()
+            form.addRow(label,self.fields[key])
+        for key,label in [('krx','KRX 인증키'),('smm','SMM 비밀번호'),('gmail','Gmail 앱 비밀번호')]:
+            entry=QLineEdit()
+            entry.setEchoMode(QLineEdit.Password)
+            entry.setPlaceholderText('공란이면 기존 자격 증명 유지')
+            entry.setAccessibleName(label)
+            self.secrets[key]=entry
+            form.addRow(label,entry)
+        self.fields['mail_enabled']=QCheckBox('평일 예약 수집 후 HTML 한 부 발송')
+        form.addRow(self.fields['mail_enabled'])
+        form.addRow(QLabel('설정 저장 시 비밀값은 Windows 자격 증명에만 보관합니다.'))
         form = group('ECM 문서 식별')
         for key, label in (('ecm_title', '정확한 파일명 (.xlsx / .xlsm)'), ('ecm_search', '검색어')):
             self.fields[key] = QLineEdit()
@@ -401,8 +447,8 @@ class MainWindow(QMainWindow):
             form.addRow(label, self.fields[key])
         note=QLabel('기존 금속시세 양식은 1행 품목·3행 출처·ABC 날짜로 자동 연결합니다. 4행 TODAY는 보존하고 5행부터 입력합니다. 접기는 미리보기 때 펼칩니다.')
         note.setWordWrap(True);form.addRow(note)
-        form = group('Windows 사용자 예약')
-        self.fields['v37_auto_time'] = QLineEdit('08:30')
+        form = group('Windows 평일 예약 · 월~금')
+        self.fields['v37_auto_time'] = QLineEdit('07:50')
         self.fields['v37_auto_time'].setAccessibleName('예약 시각 HH:MM')
         form.addRow('시각 (KST, HH:MM)', self.fields['v37_auto_time'])
         row = QHBoxLayout()
@@ -424,9 +470,9 @@ class MainWindow(QMainWindow):
 
     def load_settings(self, settings):
         for key, field in self.fields.items():
-            value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '08:30' if key == 'v37_auto_time' else '')
+            value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '07:50' if key == 'v37_auto_time' else '')
             if isinstance(field, QCheckBox):
-                field.setChecked(bool(value))
+                field.setChecked(settings.get(key) is True if key in ('krx_enabled','mail_enabled','exchange_enabled') else bool(value))
             elif isinstance(field, QSpinBox):
                 field.setValue(int(value))
             else:
@@ -446,6 +492,22 @@ class MainWindow(QMainWindow):
     def handle_action(self, action):
         if action in ('schedule_remove', 'credentials_delete'):
             if QMessageBox.question(self, LABELS[action], '이 작업을 진행하시겠습니까?', QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+        if action=='save_settings' and any(field.text() for field in self.secrets.values()):
+            cfg=self.current_settings()
+            try:
+                from app_settings import validate
+                validate(cfg,'save_settings')
+                import FastmarketsCollector_v3_4 as core
+                for key,service,account in [('krx','MIA-KRX','AUTH_KEY'),('smm','MIA-SMM',cfg['smm_account']),('gmail','MIA-Gmail',cfg['mail_from'])]:
+                    value=self.secrets[key].text()
+                    if value:
+                        if not account:
+                            raise ValueError()
+                        core.get_keyring().set_password(service,account,value.replace(' ','') if key=='gmail' else value)
+                        self.secrets[key].clear()
+            except Exception:
+                QMessageBox.warning(self,'설정 확인','계정, 수신 주소, 자료 경로 또는 Windows 자격 증명 저장 여부를 확인하세요.')
                 return
         if action == 'ecm_apply':
             if not self.pending_plan:
@@ -568,6 +630,7 @@ class MainWindow(QMainWindow):
 
     def render_snapshot(self, data):
         self._snapshot = data
+        self.watch.refresh(data)
         self.metals.set_data(data.get('metals',{}))
         coverage=data.get('metals',{}).get('coverage',[])
         self.coverage_table.set_rows([('출처','제품/계약','상태','저장 시리즈 수','확인 근거·제약')]+[

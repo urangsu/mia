@@ -43,7 +43,7 @@ def main_gui():
     ecm_search=tk.StringVar(value=('fastmarkets_prices' if cfg.get('ecm_search')=='금속 가격 현황' else cfg.get('ecm_search','fastmarkets_prices')))
     username=tk.StringVar(value='');password=tk.StringVar(value='')
     report_start=tk.StringVar();report_end=tk.StringVar();report_series=tk.StringVar()
-    schedule_time=tk.StringVar(value=cfg.get('v37_auto_time','08:30'))
+    schedule_time=tk.StringVar(value=cfg.get('v37_auto_time','07:50'))
     status=tk.StringVar(value='대기 · 수집 파일 경로와 ECM 문서명을 확인하세요.')
     details=tk.StringVar(value='FMB: 미실행  |  SMBS: 미실행  |  누적 Excel: 미확인  |  ECM: 미연결')
     running_buttons=[]
@@ -227,7 +227,7 @@ def main_gui():
             result=register(value);emit(result);return {'message':result}
         launch('일일 자동 실행 등록',work)
     tk.Button(panel,text='자동 실행 등록',command=register_schedule,bg=SOFT,fg=BLUE,relief='flat').grid(row=10,column=2,sticky='w')
-    L(panel,'권장 08:30 · Windows 로그인/네트워크 필요 · 누락 실행 보강 · 중복 실행 차단',size=9,color=MUTED).grid(row=11,column=0,columnspan=4,sticky='w')
+    L(panel,'권장 07:50 · Windows 로그인/네트워크 필요 · 누락 실행 보강 · 중복 실행 차단',size=9,color=MUTED).grid(row=11,column=0,columnspan=4,sticky='w')
 
     lower=tk.Frame(root,bg=WHITE,padx=26,pady=8);lower.pack(fill='both',expand=True)
     note=ttk.Notebook(lower);note.pack(fill='both',expand=True)

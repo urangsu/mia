@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 class LMEOutputTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class LMEOutputTests(unittest.TestCase):
         lme_official.save_rows(core.path_bundle(Path(folder))['db'],rows)
         return report_model.build_context(folder,captured_at='2026-10-27T08:30:00+09:00')
 
+    @patch('report_exports.IS_WINDOWS',False)
     def test_lme_native_pptx_cells_match_same_html_xlsx_json_snapshot(self):
         import report_exports
         from openpyxl import load_workbook
@@ -43,9 +45,14 @@ class LMEOutputTests(unittest.TestCase):
             try:self.assertEqual(list(workbook['보고용_LME'].values),list(expected))
             finally:workbook.close()
             html=unescape(Path(result['html']).read_text())
-            self.assertIn('보고용_LME',html)
-            for row in expected:
-                for value in row:self.assertIn(report_exports.display_value(value),html)
+            self.assertNotIn('보고용_LME',html)
+            self.assertIn(context.snapshot_id,html)
+            from report_presentation import number_text
+            for row in expected[1:]:
+                if row[0]=='구리' and row[2]=='3-month':
+                    self.assertNotIn('구리 3개월물',html)
+                else:
+                    self.assertIn(number_text(row[4])+' USD/t',html)
             payload=json.loads(Path(result['context']).read_text())
             self.assertEqual(payload['tables']['보고용_LME'],[list(row) for row in expected])
             self.assertEqual(payload['snapshot_id'],context.snapshot_id)

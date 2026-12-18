@@ -10,6 +10,7 @@ def main(argv=None):
     mode.add_argument('--export-only',action='store_true')
     mode.add_argument('--reports-only',action='store_true')
     mode.add_argument('--diagnose',action='store_true')
+    p.add_argument('--scheduled',action='store_true')
     p.add_argument('--days',type=int)
     p.add_argument('--data-dir');p.add_argument('--workbook');p.add_argument('--report-dir')
     p.add_argument('--start');p.add_argument('--end');p.add_argument('--series')
@@ -24,7 +25,7 @@ def main(argv=None):
     p.add_argument('--no-smm',action='store_true',default=None)
     p.add_argument('--fdr-force',action='store_true',default=None,help='일일 FDR 캐시를 건너뛰고 정정 이력 재확인')
     p.add_argument('--legacy-gui',action='store_true',help='기존 Tkinter 화면으로 실행')
-    p.add_argument('--schedule',metavar='HH:MM',help='로그인한 Windows 사용자 일일 예약 등록')
+    p.add_argument('--schedule',metavar='HH:MM',help='로그인한 Windows 사용자 평일 예약 등록')
     p.add_argument('--schedule-status',action='store_true')
     p.add_argument('--unschedule',action='store_true')
     args=p.parse_args(argv)
@@ -41,7 +42,13 @@ def main(argv=None):
     if args.schedule_status or args.unschedule:
         from scheduler_v37 import status,remove
         print(remove() if args.unschedule else status());return 0
+    if args.scheduled and args.once:
+        from datetime import datetime
+        from market_sessions import KST
+        if datetime.now(KST).weekday()>=5:
+            return 0
     settings=core.config_load()
+    settings['_scheduled']=bool(args.once and args.scheduled)
     for key,value in (('data_dir',args.data_dir),('workbook_path',args.workbook),('lookback_days',args.days),('report_dir',args.report_dir)):
         if value is not None:settings[key]=value
     settings.update(report_start=args.start,report_end=args.end,
