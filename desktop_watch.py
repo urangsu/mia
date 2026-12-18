@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QAbstractButton, QWidget, QHBoxLayout, QSizePolicy
 def palette(name):
     for key,mark,bg,fg in (
         ('황산니켈','Ni','#168b83','#ffffff'),('황산코발트','Co','#fb923c','#211305'),
-        ('탄산리튬','Li','#ffffff','#101014'),('블랙매스','BM','#414552','#ffffff'),
+        ('수산화리튬','LH','#ffffff','#101014'),('탄산리튬','Li','#ffffff','#101014'),('블랙매스','BM','#414552','#ffffff'),
         ('니켈','Ni','#75dec6','#082c28'),('코발트','Co','#ffb377','#311804'),
         ('USD','$','#b8cfff','#14203a'),('구리','Cu','#d99569','#291608')):
         if key in name:
@@ -30,7 +30,7 @@ def badge(colors):
     painter.setPen(QColor(fg))
     font=painter.font()
     font.setBold(True)
-    font.setPixelSize(23)
+    font.setPixelSize(25)
     painter.setFont(font)
     painter.drawText(pix.rect(),Qt.AlignCenter,mark)
     painter.end()

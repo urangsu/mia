@@ -1,4 +1,4 @@
-"""Opt-in domestic close fallback. No browser, no API key in files or URLs."""
+"""Domestic primary closes with NAVER cross-check. No browser, no API key in files or URLs."""
 from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
@@ -44,7 +44,6 @@ def parse(rows, market, day, wanted):
 
 def collect(db, cancelled, codes, *, now=None):
     from naver_markets import _previous_rank_names
-    from naver_close import is_verified_close
     now = now or datetime.now(KST)
     dates = expected_pair('XKRX',now)
     targets = {c for c in codes if isinstance(c,str) and re.fullmatch('[0-9]{6}',c)}
@@ -56,13 +55,6 @@ def collect(db, cancelled, codes, *, now=None):
         if not targets or len(targets)>40:
             return dict(status='partial',warnings=['KRX 관심 종목은 1~40개로 지정하세요.'])
         missing = {day:set(targets) for day in dates}
-        if 'equity_rank_snapshots' in tables:
-            for row in cx.execute('SELECT * FROM equity_rank_snapshots WHERE market_date IN (?,?)',dates):
-                if is_verified_close(dict(row)) and row['price'] and row['unit']=='원':
-                    missing[row['market_date']].discard(row['stock_code'])
-        # Fetch both dates for any incomplete NAVER pair. Never combine providers.
-        needed = set.union(*missing.values())
-        missing = {day:set(needed) for day in dates}
         if 'krx_daily' in tables:
             for code,day in cx.execute('SELECT code,day FROM krx_daily WHERE day IN (?,?)',dates):
                 missing[day].discard(code)
@@ -127,13 +119,15 @@ def supplement(stocks, rows, capture, warnings):
     indexes = {row[0]:i for i,row in enumerate(stocks) if i}
     for code,pair in sorted(by_code.items()):
         i = indexes.get(code)
+        if i and stocks[i][9]=='conflict':
+            continue
         if i and stocks[i][9].startswith('close_pair'):
             current = stocks[i]
             if any(day in pair and Decimal(pair[day]['price'])!=Decimal(str(value))
                    for day,value in ((current[2],current[3]),(current[4],current[5])) if value is not None):
                 stocks[i] = (*current[:3],None,current[4],None,None,None,'원','conflict',current[10])
                 warnings.append(code+' KRX 종가 충돌 · 표시 보류')
-            continue
+                continue
         if len(pair)!=2:
             continue
         a,b = (pair[d] for d in days)

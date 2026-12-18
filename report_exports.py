@@ -30,28 +30,18 @@ def export_html(context,path,*,briefing=None):
     from jinja2 import Environment,FileSystemLoader,select_autoescape
     from report_presentation import html_tables,capture_label
     env=Environment(loader=FileSystemLoader(Path(__file__).parent),autoescape=select_autoescape(['html']))
-    audit_tables=[]
-    for name,rows in context.tables.items():
-        body=[]
-        for row in rows[1:]:
-            cells=[]
-            for header,value in zip(rows[0],row):
-                css='numeric' if isinstance(value,(int,float)) else 'source' if header=='출처' else ''
-                if header in ('전일대비','등락률(%)') and isinstance(value,(int,float)):
-                    css+=' positive' if value>0 else ' negative' if value<0 else ''
-                cells.append(dict(text=display_value(value),css=css))
-            body.append(cells)
-        audit_tables.append(dict(name=name,headers=rows[0],rows=body))
     from market_domains import rate_cards
     from report_presentation import metal_sections
     tables = html_tables(context)
     sections = [section for table in tables if table['kind']=='metals' for section in metal_sections(table)]
+    from exchange_report import panels
+    exchange=panels(context,sections)
     rates=rate_cards(context)
     for card in rates:
         if card.get('change','').startswith('-'):card['change']='△'+card['change'][1:]
     from watch_history import report_cards
     rendered=env.get_template('report_template.html').render(context=context,rate_cards=rates,cards=report_cards(context),
-        tables=tables,metal_sections=sections,audit_tables=audit_tables,source_rows=source_summary(context.source_dates),
+        tables=tables,metal_sections=sections,exchange=exchange,
         capture_label=capture_label([context.as_of]),briefing=briefing or {})
     _atomic(path,lambda p:p.write_text(rendered,encoding='utf-8'))
     return str(path)

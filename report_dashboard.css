@@ -181,3 +181,16 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
 .quote:has(details),.quote summary{cursor:pointer}
 .quote details{cursor:auto}
 .history-toggle,.history-row,.history-close{scroll-margin-top:76px}
+
+.metal-mark{font-size:12px}.quote-name .metal-mark{font-size:15px}
+.metal-mark[data-mark="LH"]{background:white;color:black;border:1px solid #c4cbd3}
+.contracts td,.contracts th{font-variant-numeric:tabular-nums;text-align:right;padding:9px 6px}
+.contracts td:first-child,.contracts th:first-child{text-align:left}
+.contracts .fourth{background:var(--panel);color:var(--link);font-weight:700}
+.curve{display:block;width:100%;color:var(--link)}
+#futures details{margin:4px 0}#futures summary{cursor:pointer;font-weight:600;font-size:14px}
+#metal-grid section{margin-bottom:22px}
+@media(max-width:620px){.quote-name .metal-mark{font-size:12px}.contracts td,.contracts th{font-size:12px;padding:7px 3px}}
+
+#metal-grid>div{min-width:0}#metal-grid .metal-list{table-layout:auto}
+@media (max-width:620px){.contracts{min-width:0}.contracts .cell-note{white-space:normal}}

@@ -1,5 +1,7 @@
 # mia · 금속 시황 수집기
 
+[거래소 월물·KRX 우선 조회·Gmail 예약 발송](docs/EXCHANGES_DELIVERY_KO.md)
+
 [금속 고시 현황·누락 복구·선택 KRX 설정](docs/METAL_QUALITY_KO.md)
 
 금속·환율을 날짜별로 누적하고, 주가·지수·시총은 별도 Excel·HTML·편집 가능한

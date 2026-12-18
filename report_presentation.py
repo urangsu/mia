@@ -264,6 +264,8 @@ def presentation_tables(context):
                     # Yield changes: percentage points -> basis points, not % return.
                     change['text'] = percentage(_number(row['전일대비'])*100).replace('%',' bp')
                 item=_name(label,row.get('출처'))
+                if row.get('상태')=='close_pair_krx':
+                    item['note']='KRX'
                 item['session_status']=row.get('상태')
                 body.append([item,_value(row.get('수치'),percent=unit=='%',unit=unit),
                     _value(row.get('비교종가'),percent=unit=='%',unit=unit),change,
@@ -517,6 +519,17 @@ def metal_sections(table):
             leaders.add(rank)
         else:
             groups[2].append(row)
+    order=['LME_NI_CASH_ASK','MB-CO-0005','SMM-CO-CM-001','LME_CO_CASH_ASK','MB-LI-0029','SMM-Li-LC-001','MB-MN-0001','LME_CU_CASH_ASK']
+    def rank_code(row):
+        code=(row[0].get('series_key') or ('',))[0]
+        return order.index(code) if code in order else len(order)
+    groups[0].sort(key=rank_code)
+    for row in groups[2]:
+        if '황산니켈' in row[0]['text']:
+            converted='환산' in row[0]['text']
+            row[0]=dict(row[0],text='황산니켈',market='SMM/니켈환산' if converted else row[0].get('market',''),note=row[0]['text'])
+        if '수산화리튬' in row[0]['text']:
+            row[0]=dict(row[0],metal_mark='LH',text='수산화리튬',note=row[0]['text'])
     return [dict(table, name=name, rows=rows, section=key)
-            for (key,name),rows in zip((('base','기본 금속'),('black','블랙매스'),('extra','기타 금속·원료')),groups)
+            for (key,name),rows in zip((('base','기본 금속'),('black','블랙매스'),('extra','기타')),groups)
             if rows]

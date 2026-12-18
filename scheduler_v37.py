@@ -28,7 +28,7 @@ def task_xml(hhmm,user,script,python,now=None):
         ('RunOnlyIfNetworkAvailable','true'),('Enabled','true'),('WakeToRun','true'),('ExecutionTimeLimit','PT1H')]:add(settings,name,value)
     restart=add(settings,'RestartOnFailure');add(restart,'Interval','PT5M');add(restart,'Count',2)
     actions=add(root,'Actions',Context='Author');execute=add(actions,'Exec')
-    add(execute,'Command',python);add(execute,'Arguments','"'+str(script)+'" --once')
+    add(execute,'Command',python);add(execute,'Arguments','"'+str(script)+'" --once --scheduled')
     add(execute,'WorkingDirectory',script.parent)
     return ET.tostring(root,encoding='unicode')
 

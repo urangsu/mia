@@ -31,10 +31,10 @@ def sample_context():
 
 class ReportPresentationTests(unittest.TestCase):
     def test_reader_market_cap_is_in_trillions_but_audit_is_unchanged(self):
-        body,audit=self.render().split('<details id="source-basis"',1)
+        body=self.render()
         self.assertIn('1,413.34 조원',body)
         self.assertNotIn('14,133,379 억원',body)
-        self.assertIn('14,133,379',audit)
+        self.assertNotIn('14,133,379',body)
 
     def test_cobalt_card_and_history_convert_together_without_mutating_input(self):
         from unittest.mock import patch
@@ -83,20 +83,18 @@ class ReportPresentationTests(unittest.TestCase):
 
     def test_secondary_details_have_visible_open_and_close_actions(self):
         html=self.render()
-        for kind in ('overview','source-basis'):
+        for kind in ('overview',):
             with self.subTest(kind=kind):
                 summary=html.split('id="'+kind+'"',1)[1].split('</summary>',1)[0]
                 self.assertIn('class="disclosure-open">펼치기',summary)
                 self.assertIn('class="disclosure-close">접기',summary)
                 self.assertNotIn(' open',summary.split('>',1)[0])
 
-    def test_all_warnings_and_raw_history_are_only_in_closed_bottom_details(self):
-        html=self.render();body,audit=html.split('<details id="source-basis"',1)
+    def test_html_excludes_warnings_and_raw_history(self):
+        html=body=self.render()
         self.assertNotIn('proxy denied',body)
         self.assertNotIn('2026-09-29',body)
-        self.assertIn('proxy denied',audit)
-        self.assertIn('2026-09-29',audit)
-        self.assertNotIn(' open',audit.split('>',1)[0])
+        self.assertNotIn('source-basis',html)
         self.assertNotIn('content-visibility:visible',html)
 
     def test_main_tables_are_concise_and_names_link_to_sources(self):

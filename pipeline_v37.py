@@ -217,6 +217,15 @@ def run_collection(settings,browser,cancelled,logger=print):
                     return collect(db,cancel,settings.get('krx_stock_codes',['005490']))
                 diag['krx'],_=stage('krx',krx)
                 if checkpoint():return output
+                from exchange_data import domestic
+                stage('krx_index_carbon',lambda:domestic(db,cancel))
+            if settings.get('exchange_enabled') is True and settings.get('smm_enabled',True):
+                from exchange_data import collect as exchange_collect
+                stage('exchange',lambda:exchange_collect(db,cancel,settings.get('ak_python')))
+                if not cancel() and browser and browser.driver:
+                    from exchange_data import smm_contract
+                    stage('smm_gfex',lambda:smm_contract(browser.driver,db,cancel,settings.get('smm_account','')))
+                if checkpoint():return output
 
             def csv():
                 from market_domains import initialize
@@ -242,6 +251,16 @@ def run_collection(settings,browser,cancelled,logger=print):
             diag['snapshot_id']=exported.get('snapshot_id')
             if checkpoint():return output
             diag['status']='partial' if diag['warnings'] or any(s['status'] in ('failed','partial') for s in diag['stages'].values()) else 'complete'
+            if settings.get('_scheduled') and settings.get('mail_enabled') is True:
+                from daily_delivery import deliver
+                try:
+                    diag['delivery']=deliver(settings,diag)
+                except Exception as exc:
+                    diag['delivery']='error:'+type(exc).__name__
+                logger('예약 메일 · '+diag['delivery'])
+                if diag['delivery'] not in ('sent','duplicate'):
+                    diag['warnings'].append('메일 발송 확인 필요 · '+diag['delivery'])
+                    diag['status']='partial'
     except Exception as exc:
         diag['warnings'].append('수집 실행 중단: '+str(exc));diag['status']='failed'
     finally:

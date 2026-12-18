@@ -45,9 +45,11 @@ class LMEOutputTests(unittest.TestCase):
             try:self.assertEqual(list(workbook['보고용_LME'].values),list(expected))
             finally:workbook.close()
             html=unescape(Path(result['html']).read_text())
-            self.assertIn('보고용_LME',html)
-            for row in expected:
-                for value in row:self.assertIn(report_exports.display_value(value),html)
+            self.assertNotIn('보고용_LME',html)
+            self.assertIn(context.snapshot_id,html)
+            from report_presentation import number_text
+            for row in expected[1:]:
+                self.assertIn(number_text(row[4])+' USD/t',html)
             payload=json.loads(Path(result['context']).read_text())
             self.assertEqual(payload['tables']['보고용_LME'],[list(row) for row in expected])
             self.assertEqual(payload['snapshot_id'],context.snapshot_id)

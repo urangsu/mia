@@ -97,7 +97,8 @@ class HistoryIntegrationTests(unittest.TestCase):
             meta = dict(make_workbook_sheets(context)['보고서_메타'][1:])
             self.assertEqual(meta['NAVER 시총 스냅샷 수집일 (KST)'], '2026-10-26, 2026-10-27')
             html = Path(export_html(context, Path(temp)/'report.html')).read_text(encoding='utf-8')
-            self.assertIn('NAVER 시총 스냅샷</th><td>수집일 (KST)',html)
+            self.assertIn('시총 수집 2026.10.27',html)
+            self.assertNotIn('source-basis',html)
             table=context.tables['보고용_시총']
             self.assertEqual(len(table),2)
             self.assertIsNone(table[1][3])

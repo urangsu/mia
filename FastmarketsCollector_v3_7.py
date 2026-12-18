@@ -10,6 +10,7 @@ def main(argv=None):
     mode.add_argument('--export-only',action='store_true')
     mode.add_argument('--reports-only',action='store_true')
     mode.add_argument('--diagnose',action='store_true')
+    p.add_argument('--scheduled',action='store_true')
     p.add_argument('--days',type=int)
     p.add_argument('--data-dir');p.add_argument('--workbook');p.add_argument('--report-dir')
     p.add_argument('--start');p.add_argument('--end');p.add_argument('--series')
@@ -42,6 +43,7 @@ def main(argv=None):
         from scheduler_v37 import status,remove
         print(remove() if args.unschedule else status());return 0
     settings=core.config_load()
+    settings['_scheduled']=bool(args.once and args.scheduled)
     for key,value in (('data_dir',args.data_dir),('workbook_path',args.workbook),('lookback_days',args.days),('report_dir',args.report_dir)):
         if value is not None:settings[key]=value
     settings.update(report_start=args.start,report_end=args.end,

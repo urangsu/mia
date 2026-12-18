@@ -391,7 +391,7 @@ class MainWindow(QMainWindow):
         days.setRange(0, 3650)
         self.fields['lookback_days'] = days
         form.addRow('수집 기간 (일)', days)
-        self.fields['krx_enabled'] = QCheckBox('KRX 국내 종가 누락 보완 (NAVER 사용 시 · 키 필요)')
+        self.fields['krx_enabled'] = QCheckBox('KRX 국내 주가·지수 우선 / NAVER 보완 · 배출권')
         form.addRow('선택 수집', self.fields['krx_enabled'])
         sources = QHBoxLayout()
         for key, label in (('fmb_enabled', 'Fastmarkets'), ('fx_enabled', 'SMBS 환율'), ('lme_enabled','LME 공식가격 · 공개 표'),('smm_enabled','SMM 공개 평균 · 탄산리튬/황산니켈/코발트'),('naver_enabled', 'NAVER 일별 종가 · 로그인 불필요'),('fdr_enabled','FDR/Yahoo · 선택 사항')):
@@ -423,6 +423,23 @@ class MainWindow(QMainWindow):
         for action in ('connect', 'diagnose', 'credentials_save', 'credentials_delete'):
             row.addWidget(self.button(action))
         form.addRow(row)
+        form = group('거래소 · 인증 정보')
+        self.fields['exchange_enabled']=QCheckBox('GFEX·SHFE 월물 / 창고증권 / 니켈 재고 (SMM 선택 시)')
+        form.addRow(self.fields['exchange_enabled'])
+        self.secrets={}
+        for key,label in [('ak_python','AKShare Python 경로'),('smm_account','SMM 로그인 이메일'),('mail_from','Gmail 발신자'),('mail_to','보고서 수신자')]:
+            self.fields[key]=QLineEdit()
+            form.addRow(label,self.fields[key])
+        for key,label in [('krx','KRX 인증키'),('smm','SMM 비밀번호'),('gmail','Gmail 앱 비밀번호')]:
+            entry=QLineEdit()
+            entry.setEchoMode(QLineEdit.Password)
+            entry.setPlaceholderText('공란이면 기존 자격 증명 유지')
+            entry.setAccessibleName(label)
+            self.secrets[key]=entry
+            form.addRow(label,entry)
+        self.fields['mail_enabled']=QCheckBox('매일 예약 수집 후 HTML 한 부 발송')
+        form.addRow(self.fields['mail_enabled'])
+        form.addRow(QLabel('설정 저장 시 비밀값은 Windows 자격 증명에만 보관합니다.'))
         form = group('ECM 문서 식별')
         for key, label in (('ecm_title', '정확한 파일명 (.xlsx / .xlsm)'), ('ecm_search', '검색어')):
             self.fields[key] = QLineEdit()
@@ -455,7 +472,7 @@ class MainWindow(QMainWindow):
         for key, field in self.fields.items():
             value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '08:30' if key == 'v37_auto_time' else '')
             if isinstance(field, QCheckBox):
-                field.setChecked(settings.get(key) is True if key=='krx_enabled' else bool(value))
+                field.setChecked(settings.get(key) is True if key in ('krx_enabled','mail_enabled','exchange_enabled') else bool(value))
             elif isinstance(field, QSpinBox):
                 field.setValue(int(value))
             else:
@@ -475,6 +492,22 @@ class MainWindow(QMainWindow):
     def handle_action(self, action):
         if action in ('schedule_remove', 'credentials_delete'):
             if QMessageBox.question(self, LABELS[action], '이 작업을 진행하시겠습니까?', QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+        if action=='save_settings' and any(field.text() for field in self.secrets.values()):
+            cfg=self.current_settings()
+            try:
+                from app_settings import validate
+                validate(cfg,'save_settings')
+                import FastmarketsCollector_v3_4 as core
+                for key,service,account in [('krx','MIA-KRX','AUTH_KEY'),('smm','MIA-SMM',cfg['smm_account']),('gmail','MIA-Gmail',cfg['mail_from'])]:
+                    value=self.secrets[key].text()
+                    if value:
+                        if not account:
+                            raise ValueError()
+                        core.get_keyring().set_password(service,account,value.replace(' ','') if key=='gmail' else value)
+                        self.secrets[key].clear()
+            except Exception:
+                QMessageBox.warning(self,'설정 확인','계정, 수신 주소, 자료 경로 또는 Windows 자격 증명 저장 여부를 확인하세요.')
                 return
         if action == 'ecm_apply':
             if not self.pending_plan:
