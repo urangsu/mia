@@ -120,7 +120,8 @@ class MetalPanel(QWidget):
             if item.get('source') == 'LME':
                 return (0,)  # The source already orders Cash/3-month Ask before Bid.
             return (1, *metal_sort_key(item['name']))
-        self._series = sorted(data.get('series', []), key=priority)
+        from report_presentation import tonne_series
+        self._series = sorted((tonne_series(s) for s in data.get('series', [])), key=priority)
         if any(s.get('code','').startswith('MB-BMS-') for s in self._series) and not getattr(self,'_initialized',False):
             self.group.blockSignals(True)
             self.group.setCurrentText('관심품목')
@@ -158,7 +159,7 @@ class MetalPanel(QWidget):
                 continue
             value=point.get('value');unit=_display_unit(item['unit'])
             rendered='—' if value is None else ((f'{value:,.1f}'+unit) if '%' in unit else f'{value:,.2f} '+unit)
-            latest_rows.append((item['name'],rendered,point.get('date')));self._latest_ids.append(item['id'])
+            latest_rows.append((item['name']+'('+item['source']+')',rendered,point.get('date')));self._latest_ids.append(item['id'])
         self.latest.set_rows(latest_rows)
         index=self.product.findData(current)
         self.product.setCurrentIndex(index if index>=0 else 0);self.product.blockSignals(False);self.refresh()
@@ -181,7 +182,7 @@ class MetalPanel(QWidget):
         except ValueError:
             self.caption.setText('월 범위를 YYYY-MM 형식과 시작 ≤ 종료 순서로 확인하세요.')
             self.chart.set_series(item,[]);self.history.set_rows([]);return
-        self.caption.setText(item['name']+' · '+item['conditions'])
+        self.caption.setText(item['name']+'('+item['source']+')\n'+item['conditions'])
         self.caption.setToolTip(item['conditions']+'\n'+item['code']+'\n'+item['source_url'])
         self.chart.set_series(item,points)
         self.history.set_rows([('고시일','Mid','단위','구분','상태','출처')]+[

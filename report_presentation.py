@@ -132,23 +132,29 @@ def _cap_value(value, unit, *, signed=False):
         cell['text'] = format(abs(rounded) if not rounded else rounded, '+,.2f' if signed and rounded else ',.2f') + ' 조원'
     return cell
 
-def _cobalt_scale(label, unit):
-    if metal_priority(label) != 1:
-        return None
-    unit = str(unit or '').lower().replace(' ', '')
-    if unit in ('usd/lb', '$/lb'):
-        return Decimal('0.45359237')
-    if unit in ('usd/t', '$/t', 'usd/tonne', '$/tonne', 'usd/mt', '$/mt'):
-        return Decimal(1000)
-    if unit in ('usd/kg', '$/kg'):
-        return Decimal(1)
-    return None
+def tonne_scale(unit):
+    """Metric tonnes per quoted mass. Ratios, currencies and assays stay separate."""
+    basis=str(unit or '').lower().replace(' ','').replace('us$','usd').replace('$','usd')
+    return {'usd/lb':Decimal('0.00045359237'),'usd/kg':Decimal('0.001'),
+            'usd/t':Decimal(1),'usd/mt':Decimal(1),'usd/tonne':Decimal(1)}.get(basis)
+
+
+def tonne_series(series):
+    scale=tonne_scale(series.get('unit'))
+    if scale is None:
+        return series
+    points=[]
+    for point in series['points']:
+        value=_number(point['value'])
+        points.append(dict(point,value=float(value/scale) if value is not None else None))
+    return dict(series,points=points,unit='USD/t')
+
 
 def _metal_value(label, value, unit):
-    scale = _cobalt_scale(label, unit)
-    number = _number(value)
+    scale=tonne_scale(unit)
+    number=_number(value)
     if scale is not None:
-        return _value(number / scale if number is not None else None, unit='USD/kg')
+        return _value(number/scale if number is not None else None,unit='USD/t')
     return _value(value, percent='%' in str(unit), unit=unit)
 
 
@@ -228,6 +234,7 @@ def presentation_tables(context):
                 source = 'https://dashboard.fastmarkets.com/w/'+context.workspace_id+'/'
             cell = _name(row.get('품목명'),source,note)
             cell['detail'] = (row.get('원본 조건') or '').replace('$/','USD/')
+            cell['spec'] = (row.get('원본 조건') or '').split(' · FMB · ')[0]
             cell['raw_price'] = _number(row.get('Mid'))
             cell['series_key'] = (row.get('코드'),row.get('단위'),row.get('구분'))
             body.append([cell,_metal_value(cell['text'],row.get('Mid'),unit)])
@@ -256,7 +263,9 @@ def presentation_tables(context):
                 if unit=='%' and _number(row.get('전일대비')) is not None:
                     # Yield changes: percentage points -> basis points, not % return.
                     change['text'] = percentage(_number(row['전일대비'])*100).replace('%',' bp')
-                body.append([_name(label,row.get('출처')),_value(row.get('수치'),percent=unit=='%',unit=unit),
+                item=_name(label,row.get('출처'))
+                item['session_status']=row.get('상태')
+                body.append([item,_value(row.get('수치'),percent=unit=='%',unit=unit),
                     _value(row.get('비교종가'),percent=unit=='%',unit=unit),change,
                     _value(row.get('등락률(%)'),percent=True,signed=True)])
             subtitle = '확정 종가' if kind=='stocks' else '확정 종가 비교'
@@ -287,6 +296,8 @@ def presentation_tables(context):
     metal_tables = [table for table in tables if table['kind']=='metals']
     from metal_dashboard import dashboard_data
     series = dashboard_data(context)['series']
+    from watch_history import attach_history
+    attach_history(series,quotes=getattr(context,'prior_lme',()))
     metal_rows = []
     for table in metal_tables:
         day = table['name'].split('(',1)[-1].rstrip(')')
@@ -298,16 +309,14 @@ def presentation_tables(context):
         key=name.get('series_key')
         matches = [s for s in series if
                    ((key and (s['code'],s['unit'],s['mode'])==key) or (not key and s['name']==name['text'])) and
-                   (not name.get('href') or safe_url(s.get('source_url'))==name['href'])]
+                   (not name.get('href') or safe_url(s.get('source_url'))==name['href'] or
+                    (s.get('source')=='FMB' and s.get('source_url') in ('Chart','AG Grid','FMB')
+                     and key and key[0].startswith('MB-') and urlsplit(name['href']).hostname=='dashboard.fastmarkets.com'))]
+        if len(matches)>1:
+            matches=[s for s in matches if s.get('conditions','').split(' · FMB · ')[0]==name.get('spec')]
         if len(matches)==1 and matches[0]['points']:
-            history = matches[0]
-            scale = _cobalt_scale(name['text'], history['unit'])
-            if scale is not None:
-                points = []
-                for point in history['points']:
-                    number = _number(point['value'])
-                    points.append(dict(point, value=float(number / scale) if number is not None else None))
-                history = dict(history, points=points, unit='USD/kg')
+            history = tonne_series(matches[0])
+            name['spec']=name.get('spec') or history.get('conditions','').split(' · FMB · ')[0]
             name['history'] = dict(history, unit=_display_unit(history['unit']))
     tables = [t for t in tables if t['kind']!='metals']
     if metal_rows:
@@ -407,6 +416,8 @@ def html_tables(context):
             table['subtitle']=''
         if table['kind']=='market':
             table['rows']=[r for r in table['rows'] if r[0]['text'] not in bond_labels]
+            if table['rows'] and all(str(r[0].get('session_status')).startswith('close_pair') for r in table['rows']):
+                table['subtitle']='확정 종가 비교'
         for row in table['rows']:
             row[0]['icon'] = indicator_icon(table['kind'], row[0]['text'])
             if table['kind']=='metals':
@@ -418,6 +429,7 @@ def html_tables(context):
                 code,unit,mode = row[0].get('series_key') or ('','','')
                 source,field = (('LME','ASK') if mode=='Official' else
                                 ('SMM','AVG') if code and code.startswith('SMM-') else ('FMB','MID'))
+                row[0]['market']=source if code else ''
                 row[0]['primary']=f'{source}|{code}|{unit}|{mode}|{field}' in primary
                 if mode=='Unspecified':
                     row[0]['note']='관측 유형 미확인'
@@ -485,6 +497,13 @@ def metal_sections(table):
         if rank == 5:
             short_name = re.sub(r'^블랙매스\s+', '', cell['text'])
             groups[1].append([dict(cell, text=short_name), *row[1:]])
+        elif (rank in leaders and cell.get('market') and cell.get('history') and
+              cell.get('series_key',('',))[0] in ('MB-CO-0005','LME_CO_CASH_ASK','SMM-CO-CM-001',
+                                                   'MB-LI-0029','SMM-Li-LC-001') and
+              cell['series_key'][2] in ('Official','Actual') and cell.get('raw_price',True) is not None):
+            label={1:'코발트',2:'탄산리튬'}.get(rank,cell['text'])
+            note=' · '.join(filter(None,(cell['text'] if cell['text']!=label else '',cell['series_key'][0])))
+            groups[0].append([dict(cell,text=label,note=note,full_name=cell['text']),*row[1:]])
         elif (rank < 5 and rank not in leaders and cell.get('note') != '전망치'
               and (rank not in table.get('reserved',()) or cell.get('primary'))
               and (not cell.get('series_key') or (cell['series_key'][2] in ('Actual','Official')

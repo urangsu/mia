@@ -61,7 +61,7 @@
       index=Math.max(0,Math.min(points.length-1,i));var p=points[index];
       if(!p){readout.textContent='저장된 가격 이력 없음';dot.setAttribute('visibility','hidden');tooltip.hidden=true;return;}
       readout.textContent=p.date+'  '+format(p.value,data.unit);
-      tooltip.hidden=false;tooltip.textContent=readout.textContent;
+      tooltip.hidden=false;tooltip.textContent=p.date.slice(5).replace('-','.')+' · '+format(p.value,data.unit);
       tooltip.style.setProperty('--cursor',x(p)/width*100+'%');
       cursor.setAttribute('x1',x(p));cursor.setAttribute('x2',x(p));
       dot.setAttribute('visibility',p.value===null?'hidden':'visible');
@@ -91,20 +91,26 @@
           var mark=document.createElementNS('http://www.w3.org/2000/svg','circle');mark.setAttribute('r','3');mark.setAttribute('cx',x(p));mark.setAttribute('cy',y(p));observations.append(mark);
         }
       });
-      points.slice().reverse().forEach(function(p){var tr=document.createElement('tr'),date=document.createElement('td'),value=document.createElement('td');date.textContent=p.date;value.textContent=format(p.value,data.unit);tr.append(date,value);body.append(tr);});
+      points.slice().reverse().forEach(function(p,i){var tr=document.createElement('tr'),date=document.createElement('td'),value=document.createElement('td');date.textContent=p.date;value.textContent=format(p.value,data.unit);tr.tabIndex=0;
+        function inspect(){select(points.length-1-i);}
+        ['pointerenter','pointerdown','focus'].forEach(function(type){tr.addEventListener(type,inspect);});
+        tr.append(date,value);body.append(tr);});
       period.textContent=points.length?points[0].date+' ~ '+points[points.length-1].date+' · '+valid.length+'개 관측':'저장 이력 없음';
       row.querySelectorAll('.history-range').forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.dataset.months)===months));});
       select(points.length-1);
     }
     row.querySelectorAll('.history-range').forEach(function(b){b.addEventListener('click',function(){render(Number(b.dataset.months));});});
-    svg.addEventListener('pointermove',function(event){
+    function inspectChart(event){
+      plot.classList.add('inspecting');
       if(!points.length)return;
       var box=svg.getBoundingClientRect(),position=(event.clientX-box.left)/box.width*width;
       var target=first+(position-left)/(right-left)*(last-first),lo=0,hi=points.length-1;
       while(lo<hi){var mid=Math.floor((lo+hi)/2);if(stamp(points[mid])<target)lo=mid+1;else hi=mid;}
       if(lo && Math.abs(stamp(points[lo-1])-target)<Math.abs(stamp(points[lo])-target))lo--;
       select(lo);
-    });
+    }
+    ['pointermove','pointerdown'].forEach(function(type){svg.addEventListener(type,inspectChart);});
+    svg.addEventListener('pointerleave',function(e){if(e.pointerType!=='touch')plot.classList.remove('inspecting');});
     svg.addEventListener('keydown',function(event){if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();select(index+(event.key==='ArrowLeft'?-1:1));}});
     fitChart();
     render(0);
@@ -114,6 +120,33 @@
       }).observe(svg);
     }
   }
+  document.querySelectorAll('.quote').forEach(function(card){
+    var details=card.querySelector('details');
+    if(details)card.addEventListener('click',function(e){
+      if(!e.target.closest('details,.mini-plot') && !window.getSelection().toString())details.open=!details.open;
+    });
+  });
+  document.querySelectorAll('.mini-plot').forEach(function(plot){
+    var points=JSON.parse(plot.dataset.points),svg=plot.querySelector('svg'),tip=plot.querySelector('.mini-tip');
+    var days=points.map(function(p){return Date.parse(p.date);}),index=days.length-1;
+    function show(i){
+      index=Math.max(0,Math.min(i,days.length-1));
+      var p=points[index];
+      tip.textContent=p.date.slice(5).replace('-','.')+' · '+format(p.value,plot.dataset.unit);
+      tip.hidden=false;
+    }
+    function inspect(event){
+      var box=svg.getBoundingClientRect(),fraction=((event.clientX-box.left)/box.width*240-5)/230;
+      var target=days[0]+fraction*(days[days.length-1]-days[0]);
+      show(days.reduce(function(best,d,i){return Math.abs(d-target)<Math.abs(days[best]-target)?i:best;},0));
+    }
+    ['pointerdown','pointermove'].forEach(function(type){svg.addEventListener(type,inspect);});
+    svg.addEventListener('focus',function(){show(index);});
+    svg.addEventListener('keydown',function(e){
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1));}
+    });
+    ['blur','pointerleave'].forEach(function(type){svg.addEventListener(type,function(e){if(e.pointerType!=='touch')tip.hidden=true;});});
+  });
   var toggles=Array.from(document.querySelectorAll('.history-toggle'));
   function close(row,button,focus){
     row.hidden=true;button.setAttribute('aria-expanded','false');
@@ -122,6 +155,9 @@
   toggles.forEach(function(button){
     var row=document.getElementById(button.getAttribute('aria-controls'));
     if(!row)return;
+    button.closest('tr').addEventListener('click',function(e){
+      if(!e.target.closest('button,a') && !window.getSelection().toString())button.click();
+    });
     row.querySelector('.history-close').addEventListener('click',function(){close(row,button,true);});
     row.addEventListener('keydown',function(event){if(event.key==='Escape'){event.preventDefault();close(row,button,true);}});
     button.addEventListener('click',function(event){

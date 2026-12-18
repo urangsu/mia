@@ -74,6 +74,8 @@ def watch_items(data):
         if title=='코발트' and not matches:
             matches=[s for s in series if s.get('code')=='LME_CO_CASH_ASK']
         current=max(matches,key=lambda s:(s.get('mode')!='Unspecified',s['points'][-1]['date'] if s.get('points') else ''),default={})
+        from report_presentation import tonne_series
+        current=tonne_series(current)
         src=current.get('source','')
         source='LME 현물 Ask' if src=='LME' else 'FMB 차트' if current.get('mode')=='Unspecified' else src
         unit=current.get('unit','').replace('$/','USD/')
@@ -134,7 +136,9 @@ def report_cards(context):
             delta=v-prev
             tone='rise' if delta>0 else 'fall' if delta<0 else ''
             change=f'{delta:+,.2f}  ({delta/prev:+.2%})' if delta else '보합  0.00%'
-        cards.append(dict(title=title,mark=mark,source=source,code=code,unit=unit,
+        selected=next((s for s in metals['series'] if s['id']==identity),{})
+        spec=selected.get('conditions','').split(' · FMB · ')[0]
+        cards.append(dict(market=selected.get('source',''),spec=spec,title=title,mark=mark,source=source,code=code,unit=unit,
                           value=f'{v:,.2f}' if v is not None else '—',day=now.get('date',''),
                           compare=points[-2]['date'] if len(points)>1 and prev is not None else '',
                           tone=tone,change=change,runs=spark(points),points=points,

@@ -66,3 +66,27 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(runs),2)
         self.assertEqual(runs[0]['y'],runs[1]['y'])
         self.assertEqual(runs[-1]['x'],235)
+
+    def test_fmb_grid_label_is_not_a_url_and_tonnes_leave_payable_unchanged(self):
+        from unittest.mock import patch
+        from dataclasses import replace
+        from test_report_presentation import sample_context
+        from report_presentation import html_tables,tonne_series
+        from report_model import _freeze_tables
+        from watch_history import watch_items
+        ctx=sample_context()
+        tables=dict(ctx.tables)
+        label='Lithium carbonate 99.5% min, spot, $/kg'
+        tables['보고용_금속시세']=(tables['보고용_금속시세'][0],
+            ('탄산리튬','2026-10-27',12,'$/kg','Actual','Chart','MB-LI-0029','리튬',label+' · FMB · $/kg · Actual'))
+        ctx=replace(ctx,workspace_id='synthetic_workspace',tables=_freeze_tables(tables))
+        source=dict(id='a',code='MB-LI-0029',source='FMB',source_url='Chart',mode='Actual',unit='$/kg',
+                    points=[dict(date='2026-10-27',value=12)])
+        data={'series':[source]}
+        with patch('metal_dashboard.dashboard_data',return_value=data):
+            cell=next(t for t in html_tables(ctx) if t['kind']=='metals')['rows'][0][0]
+        self.assertEqual(cell['spec'],label)
+        self.assertEqual(cell['history']['points'][0]['value'],12000)
+        self.assertEqual(watch_items({'metals':data})[2][3][0]['value'],12000)
+        self.assertEqual(tonne_series(dict(source,unit='% payable'))['points'][0]['value'],12)
+        self.assertEqual(source['points'][0]['value'],12)

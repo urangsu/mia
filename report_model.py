@@ -360,7 +360,7 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         except (ValueError,TypeError):detail={}
         cap_unit=detail.get('market_cap_unit') or detail.get('attrs',{}).get('data-market-cap-unit')
         value=_number(r['market_cap'])
-        if not cap_unit:
+        if value is not None and not cap_unit:
             warnings.append(r['stock_code']+': 시총 단위 미확인, 보고 수치 반영 보류')
             value=None
         cap.append((r['rank'],r['name'],r['stock_code'],r['market_date'],value,cap_unit or '미확인',r['status'],r['source_url']))

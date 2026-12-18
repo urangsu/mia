@@ -375,7 +375,9 @@ def _current_capitalization(root, captured):
         headers = [n.text().replace(' ', '') for n in table.walk() if n.tag == 'th']
         if not {'종목명', '현재가', '전일대비', '시가총액'} <= set(headers):
             continue
-        for tr in (n for n in table.walk() if n.tag == 'tr' and n.attrs.get('role') == 'button'):
+        for tr in (n for n in table.walk() if n.tag == 'tr'):
+            if not any(isinstance(c,Node) and c.tag=='td' for c in tr.children):
+                continue
             cells = [n for n in tr.children if isinstance(n, Node) and n.tag == 'td']
             fields = dict(zip(headers, cells))
             if not {'종목명','현재가','전일대비','시가총액'} <= set(fields):
@@ -388,6 +390,12 @@ def _current_capitalization(root, captured):
             if logo is None:
                 warnings.append('Ranking row without verifiable stock identity skipped'); continue
             code = re.search(r'Stock(\d{6})\.svg$', logo.attrs['src']).group(1)
+            # New rankings use linked cells instead of a clickable row.
+            links={a.attrs.get('href','') for a in tr.walk() if a.tag=='a'}
+            if links or tr.attrs.get('role')!='button':
+                if links!={f'/domestic/stock/{code}/price?exchange=krx'}:
+                    warnings.append('Ranking link and KRX stock identity not verified')
+                    continue
             rank_node = next((n for n in first.walk() if 'index' in n.attrs.get('class', '').split()), None)
             rank = int(rank_node.text()) if rank_node and rank_node.text().isdigit() else None
             if not (rank is not None and 1 <= rank <= 10) and code != '005490': continue

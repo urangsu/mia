@@ -164,3 +164,20 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
 @media screen and (max-width:1100px){ #watch{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media screen and (max-width:620px){ #watch{gap:8px}.quote{padding:12px;border-radius:14px}.quote-name{font-size:15px;gap:4px}.quote-name .metal-mark{width:24px;height:24px;flex-basis:24px;font-size:11px}.quote time,.quote-delta small{width:100%}.quote-value{font-size:22px;margin-top:10px}.quote-value small{display:block;font-size:12px}.quote .spark{height:54px}.quote-delta{font-size:12px;gap:2px}.quote-source{min-height:36px}}
 @media print{ #watch{gap:6px;break-inside:avoid}.quote{padding:9px;box-shadow:none}.quote-value{font-size:21px}.quote-name{font-size:14px}.quote details{display:none}.quote .spark{height:56px}}
+
+.market-tag{font-size:.83em;color:var(--muted);font-weight:550}
+.quote-name .market-tag{margin-left:-6px}
+.quote-name{gap:6px;font-size:17px}
+.quote-spec{margin:6px 0 12px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+.metal-list .quote-action,.history-data tbody tr{cursor:pointer}
+.history-data tbody tr:is(:hover,:focus){background:var(--hover)}
+.mini-plot{position:relative}
+.mini-plot svg,.history-chart{touch-action:pan-y;cursor:crosshair}
+.mini-tip,.history-tooltip{font-size:12px;white-space:nowrap;pointer-events:none}
+.mini-tip{position:absolute;top:-5px;left:50%;transform:translateX(-50%);padding:4px 8px;color:var(--text);background:var(--base);border:1px solid var(--line);border-radius:7px;box-shadow:0 2px 7px #0001}
+.history-plot.inspecting .history-tooltip:not([hidden]){opacity:1}
+@media(max-width:620px){.quote-name{font-size:14px;gap:4px}.quote-name .market-tag{margin-left:-3px}.mini-tip{font-size:11px;white-space:normal;min-width:95%;text-align:center}}
+
+.quote:has(details),.quote summary{cursor:pointer}
+.quote details{cursor:auto}
+.history-toggle,.history-row,.history-close{scroll-margin-top:76px}

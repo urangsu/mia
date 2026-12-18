@@ -46,9 +46,9 @@ class ReportPresentationTests(unittest.TestCase):
         with patch('metal_dashboard.dashboard_data',return_value={'series':[raw]}):
             metal=next(t for t in html_tables(replace(context,tables=_freeze_tables(tables))) if t['kind']=='metals')
         cobalt=next(row for row in metal['rows'] if row[0]['text']=='코발트 현물')
-        self.assertEqual(cobalt[1]['text'],'37.15 USD/kg')
-        self.assertEqual(cobalt[0]['history']['unit'],'USD/kg')
-        self.assertAlmostEqual(cobalt[0]['history']['points'][0]['value'],16.85/0.45359237)
+        self.assertEqual(cobalt[1]['text'],'37,147.89 USD/t')
+        self.assertEqual(cobalt[0]['history']['unit'],'USD/t')
+        self.assertAlmostEqual(cobalt[0]['history']['points'][0]['value'],16.85/0.00045359237)
         self.assertIsNone(cobalt[0]['history']['points'][1]['value'])
         self.assertEqual(raw['points'][0]['value'],16.85)
         self.assertEqual(raw['unit'],'USD/lb')
@@ -118,7 +118,7 @@ class ReportPresentationTests(unittest.TestCase):
 
     def test_mixed_metal_dates_and_fx_100_jpy_basis_survive(self):
         body=self.render().split('<details id="source-basis"',1)[0]
-        for value in ('2026.10.21','2026.10.27','2026.10.26','원/100JPY','USD/kg'):
+        for value in ('2026.10.21','2026.10.27','2026.10.26','원/100JPY','USD/t'):
             self.assertIn(value,body)
 
     def test_cap_snapshot_selects_latest_per_stock_not_history_or_duplicates(self):
@@ -172,7 +172,7 @@ class ReportPresentationTests(unittest.TestCase):
         from report_presentation import presentation_tables
         tables=presentation_tables(sample_context())
         metal=next(t for t in tables if t['kind']=='metals')
-        self.assertEqual(metal['rows'][0][1]['text'],'13.7 USD/kg')
+        self.assertEqual(metal['rows'][0][1]['text'],'13,700 USD/t')
         self.assertEqual(metal['rows'][0][0]['note'],'')
         fx=next(t for t in tables if t['kind']=='fx')
         self.assertEqual(fx['rows'][0][1]['text'],'838.3 원/100JPY')

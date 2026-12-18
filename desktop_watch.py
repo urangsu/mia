@@ -88,7 +88,9 @@ class QuoteCard(QAbstractButton):
             p.setFont(f)
             p.setPen(QColor(color))
             p.drawText(x,y,text)
-        label(self.title,46,30,15,'#fafaff',True)
+        market=self.source.split(' ')[0]
+        title=self.title+'('+market+')' if market in ('LME','FMB','SMM') else self.title
+        label(title,46,30,13 if w<235 else 15,'#fafaff',True)
         label(self.day[5:].replace('-','.'),w-51,29,12,'#b8bbc8')
         label(self.price,14,64,22,'#ffffff',True)
         label(self.unit,20+p.fontMetrics().horizontalAdvance(self.price),63,12,'#c7cad6')
