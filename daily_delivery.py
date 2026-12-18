@@ -19,6 +19,58 @@ def validate_addresses(cfg):
     return sender,recipient
 
 
+def email_body(data, day):
+    """Static, inline formatting only. Never copy markup from the attachment."""
+    from bs4 import BeautifulSoup
+    from html import escape
+    doc = BeautifulSoup(data.decode('utf-8'), 'html.parser')
+    def label(node):
+        return escape(node.get_text(' ', strip=True)) if node else ''
+    def row(values, header=False):
+        bg = '#e7f2f1' if header else '#ffffff'
+        cells = []
+        for i, value in enumerate(values):
+            align = 'right' if i else 'left'
+            cells.append(f'<td align="{align}" bgcolor="{bg}" style="padding:10px 6px;border-bottom:1px solid #dde5ea;color:#183446;font-size:14px">{value}</td>')
+        return '<tr>'+''.join(cells)+'</tr>'
+    def table(title, headings, rows):
+        if not rows:
+            return ''
+        return (f'<h3 style="color:#146d68">{title}</h3>'
+                '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">'
+                +row(headings, True)+''.join(rows)+'</table>')
+    quotes, futures = [], []
+    for node in doc.select('.quote'):
+        name = node.select_one('.quote-name')
+        price = node.select_one('.quote-value')
+        if not name or not price:
+            continue
+        stamp = name.find('time')
+        date = label(stamp)
+        for tag in name.select('time,.metal-mark'):
+            tag.decompose()
+        delta = node.select_one('.quote-delta')
+        comparison = delta.find('small') if delta else None
+        note = label(comparison)
+        if comparison:
+            comparison.decompose()
+        quotes.append(row([f'<b>{label(name)}</b><br><small>{date}</small>',
+                           f'<b>{label(price)}</b>',label(delta)+'<br><small>'+note+'</small>']))
+    for node in doc.select('#futures .future-row'):
+        for tag in node.select('.metal-mark,.future-arrow'):
+            tag.decompose()
+        cells = node.find_all('td',recursive=False)
+        if len(cells)==4:
+            futures.append(row([label(cells[0]),label(cells[1])+'<br>정산 '+label(cells[2]),label(cells[3])]))
+    if not quotes and not futures:
+        return ''
+    return ('<div style="max-width:660px;font-family:Arial,sans-serif;color:#183446">'
+            f'<h2>MIA 금속 시황 · {escape(day)}</h2>'
+            +table('주요 시세',['품목 / 고시일','가격','등락'],quotes)
+            +table('선물',['품목 / 계약','가격 / 정산가','선물 − 현물 (USD/t)'],futures)
+            +'<p style="font-size:13px;color:#475569">가격 이력과 월물별 차트는 첨부 HTML을 다운로드해 브라우저에서 열어 주세요.</p></div>')
+
+
 def deliver(cfg,diag,now=None):
     if cfg.get('mail_enabled') is not True:
         return 'disabled'
@@ -56,6 +108,9 @@ def deliver(cfg,diag,now=None):
     msg['To']=recipient
     msg['Subject']='MIA 금속 시황 · '+day
     msg.set_content('일일 금속 시황 보고서를 첨부합니다. 품목마다 고시일과 비교일이 다르므로 각 표의 날짜를 확인해 주세요.')
+    body=email_body(data,day)
+    if body:
+        msg.add_alternative(body,subtype='html')
     msg.add_attachment(data,maintype='text',subtype='html',filename='MIA_'+day+'.html')
     with closing(sqlite3.connect(Path(cfg['data_dir'])/'mia_delivery.sqlite3')) as cx:
         cx.execute('CREATE TABLE IF NOT EXISTS delivery(day TEXT PRIMARY KEY,status TEXT)')

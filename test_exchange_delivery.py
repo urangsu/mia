@@ -44,13 +44,16 @@ class ExchangeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder,patch('keyring.get_password',return_value='fixture'),patch('smtplib.SMTP_SSL') as smtp:
             cfg=dict(mail_enabled=True,mail_from='sender@gmail.com',mail_to='receiver@example.org',data_dir=folder)
             path=Path(folder)/('report_'+'a'*16+'.html')
-            path.write_text('a'*64)
+            path.write_text('a'*64+'<div class="quote"><div class="quote-name">Ni</div><div class="quote-value">123</div></div><script>bad()</script>')
             diag=dict(status='complete',reports=dict(html=str(path)),snapshot_id='a'*64,stages={})
             self.assertEqual(mail.deliver(cfg,dict(diag,fmb_failed=True)),'held')
             self.assertEqual(mail.deliver(cfg,diag),'sent')
             self.assertEqual(mail.deliver(cfg,diag),'duplicate')
             send=smtp.return_value.__enter__.return_value.send_message
             send.assert_called_once()
+            body=send.call_args.args[0].get_body(('html',)).get_content()
+            self.assertIn('123',body)
+            self.assertNotIn('<script',body)
             self.assertEqual(len(list(send.call_args.args[0].iter_attachments())),1)
 
 

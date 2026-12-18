@@ -197,9 +197,9 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
 
 .future-row{cursor:pointer}
 .future-row:hover,.future-detail>td{background:var(--panel)}
-.future-toggle{border:0;background:none;font-weight:600;padding:0;min-height:26px;color:var(--text)}
-.future-toggle span{display:inline-block;color:var(--link)}
-.future-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+.future-toggle{display:inline-flex;align-items:center;gap:5px;border:0;background:none;font-weight:600;padding:0;min-height:26px;color:var(--text)}
+.future-toggle .future-arrow{display:inline-block;color:var(--link)}
+.future-toggle[aria-expanded=true] .future-arrow{transform:rotate(180deg)}
 .contracts .future-detail>td{white-space:normal;text-align:left;padding:12px}
 .future-detail table{width:100%;min-width:0}
 .future-detail h3{margin:6px 0;font-size:16px}

@@ -3,7 +3,7 @@
 <section id="futures"><h2>선물 <span class="section-note">선물 − 현물 · USD/t</span></h2>
 <div class="table-wrap"><table class="contracts"><thead><tr><th>품목</th><th>가격</th><th>정산가</th><th>스프레드</th></tr></thead><tbody>
 {% for r in exchange.futures %}
-<tr class="future-row"><td><button class="future-toggle" type="button" aria-expanded="false" aria-controls="future-{{ loop.index }}">{{ r.name }} <span aria-hidden="true">⌄</span></button><small class="cell-note">{{ r.contract }}</small></td><td>{{ px(r.value) }}<small class="cell-note">{{ r.unit }} · {{ r.day[5:] }}</small></td><td>{{ px(r.settle) }}</td><td>{{ spread(r.spread) }}</td></tr>
+<tr class="future-row"><td><button class="future-toggle" type="button" aria-expanded="false" aria-controls="future-{{ loop.index }}">{{ cell_icon(dict(metal_mark={"니켈":"Ni","코발트":"Co","탄산리튬":"LC"}[r.name])) }}{{ r.name }} <span class="future-arrow" aria-hidden="true">⌄</span></button><small class="cell-note">{{ r.contract }}</small></td><td>{{ px(r.value) }}<small class="cell-note">{{ r.unit }} · {{ r.day[5:] }}</small></td><td>{{ px(r.settle) }}</td><td>{{ spread(r.spread) }}</td></tr>
 <tr id="future-{{ loop.index }}" class="future-detail" hidden><td colspan="4">
 {% if r.cash is defined and r.cash is not none %}<p class="quote-spec">LME · {{ r.day }} · USD/t<br>현물 {{ px(r.cash) }} → 3개월 {{ px(r.value) }} · 차이 {{ spread(r.spread) }}</p>{% endif %}
 {% if r.name=='코발트' and r.cash %}<svg class="curve" viewBox="0 0 300 62" role="img" aria-label="코발트 현물과 3개월물 비교">
