@@ -99,6 +99,9 @@ class CollectorService:
                         snapshot_id=context.snapshot_id, warnings=list(context.warnings))
             from metal_dashboard import dashboard_data
             data['metals']=dashboard_data(context)
+            from watch_history import attach_history,usd_points
+            attach_history(data['metals']['series'],quotes=getattr(context,'prior_lme',()))
+            data['usd']=usd_points(context._sheets)
             data['source_dates']=dict(context.source_dates)
             return self._result('partial' if context.warnings else 'complete',
                                 '저장된 자료를 읽었습니다.',data,context.warnings)

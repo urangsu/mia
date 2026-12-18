@@ -8,6 +8,8 @@ from desktop_tables import DataTable
 from metal_dashboard import GROUPS,filter_points
 from report_presentation import _display_unit, metal_sort_key
 from report_exports import display_value
+from desktop_watch import badge,palette
+from PySide6.QtWidgets import QHeaderView
 
 
 class MetalChart(QWidget):
@@ -87,6 +89,7 @@ class MetalPanel(QWidget):
         layout=QVBoxLayout(content);layout.setContentsMargins(0,6,0,0);layout.setSpacing(10)
         controls=QHBoxLayout()
         self.group=QComboBox();self.group.addItems(GROUPS);self.group.setAccessibleName('금속 그룹')
+        self.group.addItems(['관심품목','기타금속'])
         self.product=QComboBox();self.product.setMinimumWidth(230);self.product.setAccessibleName('품목·조건·뷰 선택')
         self.period=QComboBox();self.period.addItems(('1개월','3개월','6개월','1년','전체'));self.period.setCurrentText('3개월');self.period.setAccessibleName('차트 기간')
         controls.addWidget(self.group);controls.addWidget(self.product,1);controls.addWidget(self.period)
@@ -101,6 +104,9 @@ class MetalPanel(QWidget):
         self.caption=QLabel('리튬부터 니켈·코발트·망간·구리·블랙매스까지, 실제 저장된 시세만 표시합니다.')
         self.caption.setWordWrap(True);self.caption.setObjectName('muted');layout.addWidget(self.caption)
         self.latest=DataTable();self.latest.setMinimumHeight(160)
+        self.latest.view.horizontalHeader().setStretchLastSection(False)
+        self.latest.view.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.latest.view.setStyleSheet('QTableView::item {padding: 0 10px;}')
         self.latest.view.setAccessibleName('금속 가격 목록. 행을 선택하면 아래 가격 추이를 표시합니다.')
         layout.addWidget(self.latest,1);self._latest_ids=[]
         self.latest.view.clicked.connect(self._select_latest)
@@ -115,22 +121,41 @@ class MetalPanel(QWidget):
                 return (0,)  # The source already orders Cash/3-month Ask before Bid.
             return (1, *metal_sort_key(item['name']))
         self._series = sorted(data.get('series', []), key=priority)
+        if any(s.get('code','').startswith('MB-BMS-') for s in self._series) and not getattr(self,'_initialized',False):
+            self.group.blockSignals(True)
+            self.group.setCurrentText('관심품목')
+            self.group.blockSignals(False)
+        self._initialized=True
         self._coverage = list(data.get('coverage', []))
         self._products()
 
     def search(self,text):
         self._search=text.casefold().strip();self._products()
 
+    def _matches(self,item):
+        group=self.group.currentText()
+        if group=='기타금속':return item['group'] in ('망간','구리','미분류')
+        if group=='관심품목':
+            return item.get('code') in ('LME_NI_CASH_ASK','MB-CO-0005','MB-LI-0029','SMM-NI-NC-001','SMM-CO-CM-001') or item['group']=='블랙매스'
+        return item['group']==group
+
     def _products(self,*_):
         current=self.product.currentData();self.product.blockSignals(True);self.product.clear()
         latest_rows=[('품목','가격','고시일')];self._latest_ids=[]
+        actual={(s['code'],s['unit'],s['points'][-1]['date'],s['points'][-1]['value'])
+                for s in self._series if s.get('points') and s.get('source')=='FMB' and s.get('mode')=='Actual'}
         for item in self._series:
-            if item['group']!=self.group.currentText():continue
+            if not self._matches(item):continue
             if self._search and self._search not in ' '.join(str(v) for k,v in item.items() if k!='points').casefold():continue
             label=' · '.join((item['name'],_display_unit(item['unit']),item['mode'],item['source']))
             self.product.addItem(label,item['id']);self.product.setItemData(self.product.count()-1,item['conditions']+'\n'+item['code']+' · 뷰 '+item['view_key'],Qt.ToolTipRole)
+            colors=palette(item['name'])
+            if colors:self.product.setItemIcon(self.product.count()-1,badge(colors))
             if item.get('source')=='LME' and item.get('side')!='Ask':continue
             point=item['points'][-1] if item.get('points') else {}
+            if (item.get('mode')=='Unspecified' and item.get('source')=='FMB' and
+                (item['code'],item['unit'],point.get('date'),point.get('value')) in actual):
+                continue
             value=point.get('value');unit=_display_unit(item['unit'])
             rendered='—' if value is None else ((f'{value:,.1f}'+unit) if '%' in unit else f'{value:,.2f} '+unit)
             latest_rows.append((item['name'],rendered,point.get('date')));self._latest_ids.append(item['id'])
@@ -146,7 +171,7 @@ class MetalPanel(QWidget):
 
     def refresh(self,*_):
         item=next((s for s in self._series if s['id']==self.product.currentData()),None)
-        count=sum(s['group']==self.group.currentText() for s in self._series)
+        count=sum(self._matches(s) for s in self._series)
         self.coverage.setText(f'{count}개 저장 시리즈' if count else '미관측 · 저장 시세 없음')
         if not item:
             self.chart.set_series(None,[]);self.history.set_rows([])

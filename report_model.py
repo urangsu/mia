@@ -42,9 +42,10 @@ class ReportContext:
     start: str | None
     end: str
     _sheets: object
+    prior_lme: tuple = ()
 
     def to_dict(self):
-        return dict(snapshot_id=self.snapshot_id,as_of=self.as_of,label=self.label,
+        return dict(prior_lme=self.prior_lme,snapshot_id=self.snapshot_id,as_of=self.as_of,label=self.label,
                     workspace_id=self.workspace_id,start=self.start,end=self.end,
                     source_dates=dict(self.source_dates),warnings=list(self.warnings),
                     tables={k:[list(r) for r in rows] for k,rows in self.tables.items()},
@@ -485,7 +486,9 @@ def build_context(folder,start=None,end=None,series=None,*,synthetic=False,works
         source_dates['FDR 종가'] = tuple(sorted({r['market_date'] for r in public_raw}))
     if lme_rows:source_dates['LME']=tuple(sorted({r['market_date'] for r in lme_rows}))
     if smm_rows:source_dates['SMM']=tuple(sorted({r['market_date'] for r in smm_rows}))
-    context=ReportContext('',_data_as_of(observations), 'TEST / 합성 데이터' if synthetic else '시장 수치 보고서',_freeze_tables(tables),MappingProxyType(source_dates),tuple(dict.fromkeys(warnings)),active,start,end,_freeze_tables(sheets))
+    from watch_history import prior_quotes
+    prior=() if synthetic else tuple(r for r in prior_quotes(folder,start) if r[1]<=end and chosen(r[0]))
+    context=ReportContext('',_data_as_of(observations), 'TEST / 합성 데이터' if synthetic else '시장 수치 보고서',_freeze_tables(tables),MappingProxyType(source_dates),tuple(dict.fromkeys(warnings)),active,start,end,_freeze_tables(sheets),prior)
     from dataclasses import replace
     payload=context.to_dict();payload.pop('snapshot_id')
     return replace(context,snapshot_id=sha256(canonical_json(payload).encode()).hexdigest())
@@ -499,7 +502,13 @@ def source_summary(source_dates):
 
 def make_workbook_sheets(context):
     """Fresh mutable cells; never re-query the DB or alter the frozen snapshot."""
-    sheets={k:[tuple(excel_safe(c) for c in r) for r in rows] for k,rows in context._sheets.items()}
+    from excel_secure import NUMERIC_COLUMNS,excel_value
+    sheets={}
+    for name,rows in context._sheets.items():
+        numeric=NUMERIC_COLUMNS.get(name,())
+        indexes={i for i,h in enumerate(rows[0]) if h in numeric} if rows else set()
+        sheets[name]=[tuple(excel_value(name,rows[0][i],v) if n and i in indexes else excel_safe(v)
+                            for i,v in enumerate(row)) for n,row in enumerate(rows)]
     sheets['보고서_메타']=[('항목','값'),('Snapshot SHA-256',context.snapshot_id),('자료 기준 시각',context.as_of or '미확인'),('라벨',context.label),('워크스페이스',context.workspace_id),('시작일',context.start),('종료일',context.end)]+[(source+' '+basis,', '.join(context.source_dates[source]) or '자료 없음') for source,basis,_,_ in source_summary(context.source_dates)]+[('자료 주의사항',excel_safe(w)) for w in context.warnings]
     return sheets
 

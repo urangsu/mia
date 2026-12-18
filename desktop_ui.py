@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 from desktop_tables import DataTable, SnapshotSummary, history_rows, ecm_rows, existing_output_paths, concise_feedback, report_summary, collection_issues
 from desktop_metals import MetalPanel
+from desktop_watch import WatchStrip
 from desktop_theme import apply_theme
 from report_model import REPORT_NAMES, source_summary
 
@@ -80,7 +81,7 @@ class MainWindow(QMainWindow):
         self.report_paths = []
         self._snapshot = {}
         self.buttons, self.fields, self.tables = {}, {}, {}
-        self.setWindowTitle('mia · 금속과 시장 자료')
+        self.setWindowTitle('mia · 금속과 시장 자료 · 관심품목')
         self.resize(1320, 920)
         self.setMinimumSize(1060, 760)
         apply_theme(QApplication.instance())
@@ -180,9 +181,20 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.button('snapshot'))
         bar.addWidget(self.button('collect', primary=True))
         layout.addLayout(bar)
+        layout.setSpacing(9)
         self.summary = SnapshotSummary()
         self.summary.cards[2].hide()  # Market/index information belongs on the report page.
-        layout.addWidget(self.summary)
+        self.watch = WatchStrip(self.focus_quote)
+        layout.addWidget(self.watch)
+        shortcuts=QHBoxLayout()
+        for text,group in [('관심품목','관심품목'),('니켈','니켈'),('코발트','코발트'),('리튬','리튬'),
+                           ('기타금속','기타금속'),('BM · 블랙매스','블랙매스'),('환율','USD'),('시장지표','시장지표')]:
+            btn=QPushButton(text)
+            btn.setStyleSheet('padding:5px 9px; font-size:13px;')
+            btn.clicked.connect(lambda checked=False,g=group:self.focus_quote(g,None))
+            shortcuts.addWidget(btn)
+        shortcuts.addStretch()
+        layout.addLayout(shortcuts)
         self.search = QLineEdit()
         self.search.setPlaceholderText('종목 · 기준일 · 출처 · 상태 검색')
         self.search.setClearButtonEnabled(True)
@@ -214,6 +226,7 @@ class MainWindow(QMainWindow):
         self.details_panel=QWidget()
         details_layout=QVBoxLayout(self.details_panel)
         details_layout.setContentsMargins(0,0,0,0)
+        details_layout.addWidget(self.summary)
         self.snapshot_warning = QLabel('자료 없음 · 수집 결과와 기준일을 확인하세요.')
         self.snapshot_warning.setObjectName('muted')
         self.snapshot_warning.setWordWrap(True)
@@ -229,6 +242,20 @@ class MainWindow(QMainWindow):
         self.details_panel.hide()
         self.details_toggle.toggled.connect(self.details_panel.setVisible)
         self.details_toggle.toggled.connect(lambda opened:self.details_toggle.setArrowType(Qt.DownArrow if opened else Qt.RightArrow))
+
+    def focus_quote(self,title,identity):
+        self.search.clear()
+        if title=='시장지표':
+            self.nav.setCurrentRow(1)
+            self.report_tabs.setCurrentWidget(self.tables['보고용_시장지표'])
+            return
+        if title=='USD':
+            self.dashboard_tabs.setCurrentWidget(self.tables['보고용_환율'])
+            return
+        self.dashboard_tabs.setCurrentWidget(self.metals)
+        self.metals.group.setCurrentText('리튬' if title=='탄산리튬' else title)
+        idx=self.metals.product.findData(identity) if identity else -1
+        if idx>=0:self.metals.product.setCurrentIndex(idx)
 
     def _reports(self):
         layout = self.page('자료·보고서', '저장된 DB로 출력을 다시 만듭니다. 아래 필터는 보고서에만 적용되며 누적 원본을 줄이지 않습니다.')
@@ -570,6 +597,7 @@ class MainWindow(QMainWindow):
 
     def render_snapshot(self, data):
         self._snapshot = data
+        self.watch.refresh(data)
         self.metals.set_data(data.get('metals',{}))
         coverage=data.get('metals',{}).get('coverage',[])
         self.coverage_table.set_rows([('출처','제품/계약','상태','저장 시리즈 수','확인 근거·제약')]+[

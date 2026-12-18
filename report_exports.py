@@ -49,7 +49,8 @@ def export_html(context,path,*,briefing=None):
     rates=rate_cards(context)
     for card in rates:
         if card.get('change','').startswith('-'):card['change']='△'+card['change'][1:]
-    rendered=env.get_template('report_template.html').render(context=context,rate_cards=rates,
+    from watch_history import report_cards
+    rendered=env.get_template('report_template.html').render(context=context,rate_cards=rates,cards=report_cards(context),
         tables=tables,metal_sections=sections,audit_tables=audit_tables,source_rows=source_summary(context.source_dates),
         capture_label=capture_label([context.as_of]),briefing=briefing or {})
     _atomic(path,lambda p:p.write_text(rendered,encoding='utf-8'))

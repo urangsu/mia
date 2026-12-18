@@ -17,6 +17,8 @@ MANAGED=('RawData','Daily','Latest','일별시세','일별요약','월별시세'
          '워크스페이스원본','보고용_금속시세','보고용_환율','보고용_시장지표','증시_시총스냅샷','보고용_시총','보고용_종합',
          'NAVER_시총원본','NAVER_지표원본','NAVER_미검증캡처','보고용_주가','FDR_종가원본','FDR_보류이력','LME_공식원본','보고용_LME','보고서_메타','보류셀')
 
+MANAGED+=('금속_자료상태','LME_스프레드','KRX_일별원본','SMM_시세원본','보고용_SMM')
+
 class SecureExcelError(RuntimeError):pass
 
 

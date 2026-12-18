@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   function markLocation(){
-    var current=location.hash || '#metals';
+    var current=location.hash || '#watch';
     document.querySelectorAll('.report-nav a').forEach(function(link){
       if(link.getAttribute('href')===current)link.setAttribute('aria-current','location');
       else link.removeAttribute('aria-current');

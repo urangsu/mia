@@ -28,10 +28,34 @@ details{border-top:1px solid var(--line);padding:16px 0}summary{cursor:pointer;f
 </style></head>
 <body>{% include 'report_icons.html' %}<main>
 {% macro icon(name) %}{% if name %}<svg class="metric-icon{% if name in ('us','kr','eu','jp','cn','gb') %} flag{% endif %}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-{{ name }}"/></svg>{% endif %}{% endmacro %}
-{% macro cell_icon(cell) %}{% if cell.metal_mark %}<span class="metal-mark" aria-hidden="true">{{ cell.metal_mark }}</span>{% elif cell.logo %}<span class="stock-logo" aria-hidden="true"><img src="{{ cell.logo }}" width="20" height="20" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" crossorigin="anonymous"></span>{% else %}{{ icon(cell.icon) }}{% endif %}{% endmacro %}
+{% macro cell_icon(cell) %}{% if cell.metal_mark %}<span data-mark="{{ cell.metal_mark }}" class="metal-mark" aria-hidden="true">{{ cell.metal_mark }}</span>{% elif cell.logo %}<span class="stock-logo" aria-hidden="true"><img src="{{ cell.logo }}" width="20" height="20" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" crossorigin="anonymous"></span>{% else %}{{ icon(cell.icon) }}{% endif %}{% endmacro %}
 <div class="toolbar"><span class="brand">MIA / MARKET BRIEF</span><button id="theme-toggle" type="button" aria-label="어두운 테마로 변경" aria-pressed="false">어둡게</button></div>
 <header><p class="lead">금속·원료 시황{% if 'TEST' in context.label %}<span class="preview-badge">합성 데이터 미리보기</span>{% endif %}</p><h1>일일 시장 보고서</h1><p class="meta">{{ capture_label }}</p></header>
-<nav class="report-nav" aria-label="보고서 목차"><a href="#metals">금속</a><a href="#fx">환율</a><a href="#rates">금리</a><a href="#market">시장지표</a><a href="#caps">주가·시가총액</a></nav>
+<nav class="report-nav" aria-label="보고서 목차"><a href="#watch">관심품목</a><a href="#metals">금속</a>{% for t in metal_sections if t.section!='base' %}<a href="#{{ t.section }}">{{ 'BM · 블랙매스' if t.section=='black' else '기타금속' }}</a>{% endfor %}<a href="#fx">환율</a><a href="#rates">금리</a><a href="#market">시장지표</a><a href="#caps">주가·시가총액</a></nav>
+<section id="watch" aria-label="관심품목">
+{% for c in cards %}
+<article class="quote" data-mark="{{ c.mark }}">
+<div class="quote-name"><span class="metal-mark" data-mark="{{ c.mark }}">{{ c.mark }}</span>{{ c.title }}<time>{{ c.day }}</time></div>
+<div class="quote-value">{{ c.value }} <small>{{ c.unit }}</small></div>
+<div class="quote-delta {{ c.tone }}">{{ c.change }}{% if c.compare %}<small>{{ c.compare[5:]|replace('-','.') }} 대비</small>{% endif %}</div>
+{% if c.runs %}
+<svg viewBox="0 0 240 78" class="spark" role="img" aria-label="{{ c.title }} 관측 추이" preserveAspectRatio="none">
+<defs><linearGradient id="wash{{ loop.index }}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+{% set idx=loop.index %}
+{% for r in c.runs %}
+<polygon points="{{ r.first }},77 {{ r.line }} {{ r.x }},77" fill="url(#wash{{ idx }})"/>
+<polyline points="{{ r.line }}" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" fill="none"/>
+<circle cx="{{ r.x }}" cy="{{ r.y }}" r="3.5" fill="currentColor"/>
+{% endfor %}</svg>
+{% else %}<p class="spark">추이 자료 부족</p>{% endif %}
+<div class="quote-source">{{ c.source }}{% if c.code and not c.code.startswith("LME_") %} · {{ c.code }}{% endif %}{% if c.archive %} · 이전 보고서 포함{% endif %}</div>
+{% if c.points %}<details><summary>{{ c.points[0].date[5:]|replace('-','.') }} – {{ c.day[5:]|replace('-','.') }} · 가격 이력 {{ c.points|length }}건</summary>
+{% if c.code %}<p class="quote-source">{{ c.code }} · {{ c.unit }}</p>{% endif %}
+{% for p in c.points|reverse %}<div class="quote-point"><span>{{ p.date }}{% if p.archive %} · 이전{% endif %}</span><b>{{ '{:,.2f}'.format(p.value) if p.value is not none else '—' }}</b></div>{% endfor %}
+</details>{% endif %}
+</article>
+{% endfor %}
+</section>
 {% if briefing is defined and briefing.summary %}<section id="daily-briefing" aria-labelledby="briefing-title"><h2 id="briefing-title">오늘의 요약 <span class="section-note">AI 초안 · 공개 자료 기준</span></h2><ul>{% for point in briefing.summary %}<li>{{ point }}</li>{% endfor %}</ul></section>{% endif %}
 {% macro report_table(table, anchor='') %}
 <section{% if anchor %} id="{{ anchor }}"{% endif %} aria-label="{{ table.name }}"><div class="section-head"><div><h2>{{ table.name }}</h2>{% if table.subtitle %}<p class="subtitle">{{ table.subtitle }}</p>{% endif %}</div></div>

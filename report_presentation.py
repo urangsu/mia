@@ -198,7 +198,7 @@ def _reader_metals(context):
     def identity(r):
         condition = str(r.get('원본 조건') or '').removesuffix(' · '+str(r.get('구분')))
         return (r.get('코드'), r.get('품목명'), r.get('고시일'), r.get('단위'), _number(r.get('Mid')), condition)
-    actual = Counter(identity(r) for r in rows if r.get('구분')=='Actual' and r.get('출처')=='AG Grid')
+    actual = Counter(identity(r) for r in rows if r.get('구분')=='Actual' and r.get('출처') in ('AG Grid','Chart'))
     kept, skipped = [], Counter()
     for r in rows:
         key = identity(r)

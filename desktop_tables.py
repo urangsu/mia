@@ -131,6 +131,10 @@ class TableModel(QAbstractTableModel):
             return None
         row = self.rows[index.row()]
         value = row[index.column()] if index.column() < len(row) else None
+        if role==Qt.DecorationRole and index.column()==0 and self.headers[0] in ('품목','품목명'):
+            from desktop_watch import badge,palette
+            colors=palette(str(value))
+            return badge(colors) if colors else None
         number = numeric(value)
         if role == Qt.DisplayRole:
             if value is None or value == '':

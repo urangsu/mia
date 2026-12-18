@@ -598,7 +598,9 @@ return (() => {
     list.forEach((g,i)=>g.setAttribute('data-fm-collector-grid',String(i)));
     widgets.push({id,title,gridCount:list.length});
   }
-  return {url:location.origin+location.pathname, title: document.title, widgets};
+  const panels=[...document.querySelectorAll('fui-widget')];
+  const expected=panels.filter(p=>p.querySelector('.title-text')).length;
+  return {url:location.origin+location.pathname, title: document.title, widgets, expected};
 })();
 """
 
@@ -625,8 +627,10 @@ return (() => {
     // Actual/Forecasts live inside a clickable dropdown, not necessarily aria-selected.
     const ctl=panel.querySelector('fui-price-calculation-type-dropdown .mdc-button__label');
     const label=txt(ctl).trim();
-    if(/^(Actual|Forecasts?)$/i.test(label))mode=label;
+    if(/^(Actual|Forecasts?|Monthly Average)$/i.test(label))mode=label;
   }
+  const historyMode=txt(panel.querySelector('fui-price-history-header')).replace(/arrow_drop_down/g,' ').trim();
+  if(!mode && /^Historic price\s*-\s*Actual$/i.test(historyMode))mode='Actual';
   const chartRows=[...panel.querySelectorAll('[data-testid="price-history-row"]')].map(e=>{
     const p=e.querySelector('.price-col .price[title],.price-col [title]');
     return {date:txt(e.querySelector('.date-col')),priceTitle:p?.getAttribute('title')||'',
@@ -1375,19 +1379,24 @@ class ChromeSession:
         except Exception as exc:self.notify('전용 Chrome 최대화 미적용: '+type(exc).__name__)
         result={};widgets=[]
         # Wait only for a stable DOM rather than a fixed long login delay.
-        last_count=-1;stable=0;deadline=time.monotonic()+6
+        last_layout=None;stable=0;deadline=time.monotonic()+15
         while time.monotonic()<deadline:
+            if cancelled.is_set():raise SessionError("사용자가 수집을 중단했습니다.")
             result=d.execute_script(INVENTORY_JS)
             widgets=result.get("widgets") or []
-            if len(widgets)==last_count and widgets:stable+=1
+            layout=tuple((w['title'],w.get('gridCount',0)) for w in widgets)
+            if layout==last_layout and widgets:stable+=1
             else:stable=0
-            last_count=len(widgets)
-            if stable>=3:break
+            last_layout=layout
+            ready=len(widgets)>=result.get('expected',0)
+            if ready and stable>=8 and any('BMS-' in w['title'] or 'black mass' in w['title'].lower() for w in widgets):break
             time.sleep(.3)
         if not widgets:
             raise SessionError("위젯 0개: 로그인/로딩/DOM 변경 여부를 확인하세요.")
         snapshot={"url":result.get("url"),"timestamp":datetime.now().isoformat(),"widgets":[]}
         anomalies=[]
+        if len(widgets)<result.get('expected',0):
+            anomalies.append(f"FMB 위젯 로딩 미완료: {len(widgets)}/{result['expected']}개 확인")
         for ix,meta in enumerate(widgets):
             if cancelled.is_set():raise SessionError("사용자가 수집을 중단했습니다. 기존 DB는 변경하지 않았습니다.")
             self._validate_listener(allow_cache=True)
@@ -1397,6 +1406,16 @@ class ChromeSession:
             self.notify(f"위젯 {ix+1}/{len(widgets)}: {meta['title']}")
             merged={}
             sample=d.execute_script(SAMPLE_JS,widget_id)
+            if sample.get('mode')=='Monthly Average' and not sample.get('chartRows'):
+                self.notify('일일 수집에서 월평균 표 제외: '+meta['title'])
+                continue
+            if len(sample.get('grids',[]))==1 and not sample.get('chartRows'):
+                first=[r for grid in sample['grids'] for r in grid.get('rows',[])[:1]]
+                if any(any(c.get('colId')=='date' and re.search(r'\(f\)\s*$',c.get('text',''),re.I)
+                           for c in row.get('cells',[])) and any(c.get('colId')=='price' for c in row.get('cells',[]))
+                       for row in first):
+                    self.notify('월별 전망 전용 표 제외: '+meta['title'])
+                    continue
             if sample.get("missing"):
                 anomalies.append(f"위젯 {meta['title']}: DOM 재생성으로 탐색 실패")
                 continue
@@ -1510,7 +1529,7 @@ class ChromeSession:
                 self.notify(f"  진단 {w['widget']}: 행 {stats['rows_total']}건; "
                     f"날짜없음 {stats['date_missing']}, 날짜범위밖 {stats['date_outside_period']}, "
                     f"숫자셀없음 {stats['no_numeric_prices']}, 정상매핑 {stats['rows_accepted']}")
-        all_titles=" ".join(w.get("title","")+" "+" ".join(w.get("description_by_code",{}).values()) for w in inventory).lower()
+        all_titles=" ".join((w.get("widget") or w.get("title",""))+" "+" ".join(w.get("description_by_code",{}).values()) for w in inventory).lower()
         present_titles=" ".join(p.widget+" "+p.description for p in prices).lower()
         for label, tokens in (("탄산리튬",("탄산리튬","lithium carbonate")),
                               ("코발트",("코발트","cobalt")),
@@ -1519,6 +1538,8 @@ class ChromeSession:
                 warnings.append(f"{label}: 해당 위젯/종목을 발견하지 못했습니다.")
             elif not any(t in present_titles for t in tokens):
                 warnings.append(f"{label}: 위젯은 발견했으나 가격 수집 결과가 없습니다.")
+        if not any(code.startswith('MB-BMS-') for w in inventory for code in w.get('codes',())):
+            warnings.append('블랙매스: 이번 FMB 화면에 MB-BMS 위젯이 없습니다. 구독 작업공간의 품목과 로딩 상태를 확인하세요.')
         warnings=sorted(set(warnings+anomalies))
         coverage=coverage_report(prices,inventory,stored_symbols(folder))
         if coverage['previous_missing']:
@@ -1649,6 +1670,8 @@ def export_files(folder: Path):
     if not b['db'].exists():raise ValueError('저장된 DB가 없습니다. 먼저 수집하세요.')
     with closing(sqlite3.connect(b["db"])) as cx:
         cx.row_factory=sqlite3.Row
+        if not cx.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='prices'").fetchone():
+            return
         with atomic_text(b['csv'],newline='',encoding='utf-8-sig') as fp:
             writer=csv.writer(fp)
             cols=["symbol","assessment_date","low","mid","high","change_pct","unit",

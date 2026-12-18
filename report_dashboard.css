@@ -135,3 +135,32 @@ button,a.item-link,nav a,summary,.metals>tbody>tr{transition:background-color va
   #metals .metal-list .item-link,#metals .metal-list .history-toggle{font-size:13px;gap:0}
   #metals .metal-list .date .cell-label{font-size:12px}
 }
+
+/* Above-the-fold watchlist, with native offline price disclosure. */
+#watch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;margin:0 0 36px;scroll-margin-top:62px}
+.quote{min-width:0;--accent:#427be0;border:1px solid var(--line);border-radius:20px;background:var(--base);padding:20px;box-shadow:0 5px 18px #16294609;font-variant-numeric:tabular-nums;break-inside:avoid}
+.quote[data-mark="Ni"]{--accent:#11968c}
+.quote[data-mark="Co"]{--accent:#eb802b}
+.quote[data-mark="Li"]{--accent:var(--text)}
+.metal-mark[data-mark="Ni"]{background:#107f77;color:white}
+.metal-mark[data-mark="Co"]{background:#ff9b4a;color:#311700}
+.metal-mark[data-mark="Li"],.metal-mark[data-mark="LC"]{background:white;color:black;border:1px solid #c4cbd3}
+.metal-mark[data-mark="$"]{background:#2263c7;color:white}
+.quote-name,.quote-delta,.quote-point{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.quote-name{font-size:18px;font-weight:700}
+.quote-name .metal-mark{width:34px;height:34px;flex-basis:34px;font-size:14px}
+.quote time,.quote small,.quote-source,.quote summary,.quote-point{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:0}
+.quote time,.quote-delta small,.quote-point b{margin-left:auto}
+.quote-value{margin:18px 0 6px;font-size:clamp(28px,2.6vw,36px);font-weight:700;letter-spacing:-1.2px;line-height:1.2}
+.quote-value small{font-size:14px}
+.quote-delta{font-size:14px;font-weight:650;color:var(--muted)}
+.quote-delta.rise{color:var(--up)}
+.quote-delta.fall{color:var(--down)}
+.quote .spark{display:block;width:100%;height:82px;margin:14px 0 8px;color:var(--accent);line-height:82px;text-align:center}
+.quote details{padding:0;margin:10px 0 0;border:0;border-top:1px solid var(--line);background:none;border-radius:0}
+.quote summary{cursor:pointer;padding:10px 0 0;min-height:0}
+.quote-point{padding-top:6px}
+.quote-point b{color:var(--text)}
+@media screen and (max-width:1100px){ #watch{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:620px){ #watch{gap:8px}.quote{padding:12px;border-radius:14px}.quote-name{font-size:15px;gap:4px}.quote-name .metal-mark{width:24px;height:24px;flex-basis:24px;font-size:11px}.quote time,.quote-delta small{width:100%}.quote-value{font-size:22px;margin-top:10px}.quote-value small{display:block;font-size:12px}.quote .spark{height:54px}.quote-delta{font-size:12px;gap:2px}.quote-source{min-height:36px}}
+@media print{ #watch{gap:6px;break-inside:avoid}.quote{padding:9px;box-shadow:none}.quote-value{font-size:21px}.quote-name{font-size:14px}.quote details{display:none}.quote .spark{height:56px}}
