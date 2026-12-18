@@ -10,7 +10,7 @@ def prices(frame,day,exchange):
     rows=[]
     for r in frame.to_dict('records'):
         symbol=r['symbol'].strip().upper()
-        if not re.fullmatch(r'(LC|NI|CU)\d{2}(0[1-9]|1[012])',symbol):
+        if not re.fullmatch(r'(LC|NI)\d{2}(0[1-9]|1[012])',symbol):
             continue
         if (exchange=='GFEX') != symbol.startswith('LC') or str(r['date'])!=day.replace('-',''):
             raise ValueError('contract/date mismatch')
@@ -23,7 +23,7 @@ def prices(frame,day,exchange):
 
 def receipts(frame,day,exchange):
     result=[]
-    for name,code in ([('碳酸锂','LC')] if exchange=='GFEX' else [('铜','CU'),('镍','NI')]):
+    for name,code in ([('碳酸锂','LC'),('氢氧化锂','LI')] if exchange=='GFEX' else [('铜','CU'),('镍','NI')]):
         rows=frame[frame['品种']==name]
         if rows.empty:
             continue
@@ -52,7 +52,7 @@ def run(day):
             try:
                 frame=getattr(ak,method)(date=day.replace('-',''))
                 part=parse(frame,day,venue)
-                required={'GFEX':{'LC'},'SHFE':{'NI','CU'}}[venue]
+                required={'GFEX':{'LC'},'SHFE':{'NI'} if kind=='daily' else {'NI','CU'}}[venue]
                 if not required.issubset({r[1][:2] for r in part}):
                     errors.append(method+' empty')
                 rows.extend(part)

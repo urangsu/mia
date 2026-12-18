@@ -53,6 +53,19 @@ class PortTests(unittest.TestCase):
         for a,b in zip(samples,expected):
             self.assertEqual(m._chrome_profile_from_cmdline(a),b)
 
+    def test_closed_port_discards_dead_driver_then_restarts(self):
+        s=m.ChromeSession()
+        old=s.driver=MagicMock()
+        new=MagicMock(window_handles=['one'],current_window_handle='one')
+        with patch.object(m,'inspect_windows_listeners',side_effect=[[],[],[self.owner()],[self.owner()],[self.owner()]]), \
+             patch.object(m,'cdp_version',side_effect=[None,None,None]+[{'Browser':'Chrome/155.0'}]*10), \
+             patch.object(s,'_attach_driver',return_value=new),patch.object(s,'_chrome_path',return_value='chrome.exe'), \
+             patch.object(m.Path,'mkdir'),patch.object(m.subprocess,'Popen') as spawn:
+            self.assertIs(s.connect(),new)
+            old.service.stop.assert_called_once()
+            old.quit.assert_not_called()
+            spawn.assert_called_once()
+
     def test_wrong_cdp_browser_rejected(self):
         with patch.object(m,'inspect_windows_listeners',return_value=[self.owner()]):
             with patch.object(m,'cdp_version',return_value={'Browser':'Edg/155.0.1'}):

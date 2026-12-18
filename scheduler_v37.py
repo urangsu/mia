@@ -16,10 +16,14 @@ def task_xml(hhmm,user,script,python,now=None):
         element=ET.SubElement(parent,name,attrs)
         if text is not None:element.text=str(text)
         return element
-    registration=add(root,'RegistrationInfo');add(registration,'Description','금속·환율·전일 종가 누적 및 보고서. ECM은 자동 쓰기하지 않습니다.')
+    registration=add(root,'RegistrationInfo');add(registration,'Description','평일 금속·환율·전일 종가 누적 및 보고서. ECM은 자동 쓰기하지 않습니다.')
     triggers=add(root,'Triggers');trigger=add(triggers,'CalendarTrigger')
     add(trigger,'Enabled','true');add(trigger,'StartBoundary',now.date().isoformat()+'T'+hhmm+':00')
-    add(add(trigger,'ScheduleByDay'),'DaysInterval',1)
+    weekly=add(trigger,'ScheduleByWeek')
+    add(weekly,'WeeksInterval',1)
+    weekdays=add(weekly,'DaysOfWeek')
+    for day in ('Monday','Tuesday','Wednesday','Thursday','Friday'):
+        add(weekdays,day)
     principal=add(add(root,'Principals'),'Principal',id='Author')
     add(principal,'UserId',user);add(principal,'LogonType','InteractiveToken');add(principal,'RunLevel','LeastPrivilege')
     settings=add(root,'Settings')
@@ -37,7 +41,7 @@ def _run(args):
     if result.returncode:raise RuntimeError(result.stderr or result.stdout)
     return result.stdout.strip()
 
-def register(hhmm='08:30'):
+def register(hhmm='07:50'):
     if not IS_WINDOWS:raise RuntimeError('회사 Windows PC에서 예약 등록하세요. 이 컴퓨터에는 예약을 만들지 않았습니다.')
     if datetime.now().astimezone().utcoffset()!=timedelta(hours=9):
         raise RuntimeError('예약은 한국시간(KST) 기준입니다. Windows 표준 시간대를 한국시간으로 확인한 뒤 등록하세요.')

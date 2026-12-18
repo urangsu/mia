@@ -77,8 +77,8 @@ RANGE_RE = re.compile(r"^\s*([+-]?[\d,]+(?:\.\d+)?)\s*(?:-|–|—|to)\s*([+-]?[
 
 
 def config_load() -> dict:
-    defaults = {"data_dir": str(DEFAULT_DATA), "lookback_days": 31, "auto_time": "08:30", "workbook_path":"", "workspace_url":WORKSPACE_URL, "ecm_search":"금속 가격 현황", "ecm_title":"(리뉴얼)금속 가격 현황", "maximize_chrome":True}
-    defaults['v37_auto_time']='08:30'
+    defaults = {"data_dir": str(DEFAULT_DATA), "lookback_days": 31, "auto_time": "07:50", "workbook_path":"", "workspace_url":WORKSPACE_URL, "ecm_search":"금속 가격 현황", "ecm_title":"(리뉴얼)금속 가격 현황", "maximize_chrome":True}
+    defaults['v37_auto_time']='07:50'
     from app_settings import load
     return load(CONFIG_PATH, defaults)
 
@@ -919,6 +919,10 @@ class PortOwnershipError(SessionError):
     """디버그 포트 소유자를 검증하지 못했거나 전용 Chrome이 아닌 경우."""
 
 
+class BrowserClosed(PortOwnershipError):
+    """Confirmed absent listener and CDP endpoint. Safe to restart our own profile."""
+
+
 def _canonical_path(path):
     return os.path.normcase(os.path.normpath(os.path.abspath(os.path.expandvars(str(path).strip().strip('"')))))
 
@@ -1152,6 +1156,8 @@ class ChromeSession:
                     raise
                 self.notify('9444 포트 소유자 조회 일시 실패 → 1회 재확인')
                 time.sleep(.2)
+        if not owners and info is None and cdp_version(expected_port) is None:
+            raise BrowserClosed(f"전용 Chrome 종료 감지 ({expected_port})")
         # no owner with working port = inconsistent result, treat as unsafe
         verify_chrome_owner(owners, CHROME_PROFILE, expected_port)
         info=cdp_version(expected_port)
@@ -1166,13 +1172,20 @@ class ChromeSession:
     def connect(self):
         # Reuse must pass exactly the same ownership gate as a new connection.
         if self.driver:
-            self._validate_listener()
+            old_identity=self._cdp_identity
             try:
-                if self.driver.window_handles:
+                self._validate_listener()
+                if not old_identity or old_identity==self._cdp_identity:
                     self.ensure_tab()
                     return self.driver
-            except Exception:
+            except BrowserClosed:
+                self.notify("전용 Chrome이 닫혀 연결을 새로 만듭니다.")
+            except PortOwnershipError:
                 self.detach()
+                raise
+            except SessionError:
+                self.notify("이전 Chrome 연결을 정리합니다.")
+            self.detach()
         try:
             import selenium
         except ImportError as e:
@@ -1371,8 +1384,9 @@ class ChromeSession:
         started=time.perf_counter()
         d=self.connect()
         if not self.workspace_is_open():
-            if not self.open_workspace(*credentials_get(),wait_seconds=8):
+            if not self.open_workspace(*credentials_get(),wait_seconds=25):
                 raise SessionError("기획재무그룹 작업공간에 로그인되지 않았습니다.")
+            d=self.driver
         self.notify(f"FMB 작업공간 위젯 탐색: {current_workspace()[1]} (기본 작업공간 {WORKSPACE_ID})")
         try:
             if config_load().get('maximize_chrome',True):d.maximize_window()

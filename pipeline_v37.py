@@ -117,6 +117,11 @@ def run_collection(settings,browser,cancelled,logger=print):
         logger(name+': '+status)
         return result,status
 
+    def connected_driver():
+        if isinstance(browser,core.ChromeSession):
+            return browser.connect()
+        return browser.driver if browser.driver is not None else browser.connect()
+
     def checkpoint():
         if cancel():
             output['cancelled']=True;diag['status']='cancelled'
@@ -141,8 +146,23 @@ def run_collection(settings,browser,cancelled,logger=print):
                 days=storage_runtime.incremental_days(db,workspace,int(settings.get('lookback_days',31)))
                 from metal_quality import repair_window
                 days=repair_window(folder,db,workspace,days,int(settings.get('lookback_days',31)))
-                rows,result=browser.scrape(days,folder,cancel,
-                    workbook_path=settings.get('workbook_path') or None,defer_export=True)
+                for attempt in range(2):
+                    try:
+                        rows,result=browser.scrape(days,folder,cancel,
+                            workbook_path=settings.get('workbook_path') or None,defer_export=True)
+                        break
+                    except Exception as exc:
+                        if attempt or cancel() or not isinstance(browser,core.ChromeSession):
+                            raise
+                        from selenium.common.exceptions import WebDriverException
+                        if not isinstance(exc,(core.BrowserClosed,WebDriverException,core.SessionError)):
+                            raise
+                        if isinstance(exc,core.PortOwnershipError) and not isinstance(exc,core.BrowserClosed):
+                            raise
+                        if core.inspect_windows_listeners(core.PORT) or core.cdp_version(core.PORT) is not None:
+                            raise
+                        browser.detach()
+                        logger('전용 Chrome 종료 감지 · FMB 수집 1회 재시도')
                 output['prices']=len(rows)
                 result=dict(result or {})
                 result['prices']=len(rows);result['effective_lookback_days']=days
@@ -157,8 +177,7 @@ def run_collection(settings,browser,cancelled,logger=print):
             if checkpoint():return output
 
             def fx():
-                driver=browser.driver
-                if driver is None:driver=browser.connect()
+                driver=connected_driver()
                 result=core.fx_one_time(folder,settings.get('workbook_path') or None,
                     driver=driver,defer_export=True,gui_log=logger)
                 result=dict(result or {})
@@ -171,8 +190,7 @@ def run_collection(settings,browser,cancelled,logger=print):
             if settings.get('lme_enabled',False):
                 def lme():
                     from lme_official import collect_and_save
-                    driver=browser.driver
-                    if driver is None:driver=browser.connect()
+                    driver=connected_driver()
                     return collect_and_save(driver,db,cancel,logger)
                 diag['lme'],_=stage('lme',lme)
             else:diag['lme']={'status':'disabled'}
@@ -181,8 +199,7 @@ def run_collection(settings,browser,cancelled,logger=print):
             if settings.get('smm_enabled',False):
                 def smm():
                     from smm_public import collect_and_save
-                    driver=browser.driver
-                    if driver is None:driver=browser.connect()
+                    driver=connected_driver()
                     return collect_and_save(driver,db,cancel,logger)
                 diag['smm'],_=stage('smm',smm)
             else:diag['smm']={'status':'disabled'}
@@ -200,8 +217,7 @@ def run_collection(settings,browser,cancelled,logger=print):
 
             if settings.get('naver_enabled',True):
                 def naver():
-                    driver=browser.driver
-                    if driver is None:driver=browser.connect()
+                    driver=connected_driver()
                     return naver_markets.collect_and_save(driver,db,cancel,logger,
                         force=bool(settings.get('naver_force',False)))
                 diag['naver'],_=stage('naver',naver)
@@ -224,7 +240,7 @@ def run_collection(settings,browser,cancelled,logger=print):
                 stage('exchange',lambda:exchange_collect(db,cancel,settings.get('ak_python')))
                 if not cancel() and browser and browser.driver:
                     from exchange_data import smm_contract
-                    stage('smm_gfex',lambda:smm_contract(browser.driver,db,cancel,settings.get('smm_account','')))
+                    stage('smm_gfex',lambda:smm_contract(connected_driver(),db,cancel,settings.get('smm_account','')))
                 if checkpoint():return output
 
             def csv():

@@ -125,11 +125,11 @@ def _cap_value(value, unit, *, signed=False):
         return _value(number, unit=unit, signed=signed)
     converted = number / scale
     cell = _value(converted, unit='조원', signed=signed)
-    rounded = converted.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    rounded = converted.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
     if converted and not rounded:
-        cell['text'] = ('−' if converted < 0 else '+' if signed else '') + '<0.01 조원'
+        cell['text'] = ('−' if converted < 0 else '+' if signed else '') + '<1 조원'
     else:
-        cell['text'] = format(abs(rounded) if not rounded else rounded, '+,.2f' if signed and rounded else ',.2f') + ' 조원'
+        cell['text'] = format(abs(rounded) if not rounded else rounded, '+,.0f' if signed and rounded else ',.0f') + ' 조원'
     return cell
 
 def tonne_scale(unit):
@@ -316,6 +316,14 @@ def presentation_tables(context):
                      and key and key[0].startswith('MB-') and urlsplit(name['href']).hostname=='dashboard.fastmarkets.com'))]
         if len(matches)>1:
             matches=[s for s in matches if s.get('conditions','').split(' · FMB · ')[0]==name.get('spec')]
+        if len(matches)>1 and all(s.get('source')=='FMB' for s in matches):
+            # Duplicate dashboard views can cover different periods. Keep one
+            # validated series with the reported quote, never splice views.
+            day=row[-1]['text'].replace('.','-')
+            valid=[s for s in matches if s['points'] and s['points'][-1]['date']==day
+                   and name.get('raw_price') is not None and _number(s['points'][-1]['value'])==name['raw_price']]
+            if valid:
+                matches=[max(valid,key=lambda s:sum(p['value'] is not None for p in s['points']))]
         if len(matches)==1 and matches[0]['points']:
             history = tonne_series(matches[0])
             name['spec']=name.get('spec') or history.get('conditions','').split(' · FMB · ')[0]
@@ -330,6 +338,8 @@ def presentation_tables(context):
     for (day,),rows in _groups(_records(context,'보고용_종합'),'시장·고시일'):
         body = []
         for row in rows:
+            if row.get('구분')=='금속 LME' and str(row.get('종목')).startswith('구리 3-'):
+                continue
             label = names.get(str(row.get('종목'))) or LABELS.get(row.get('종목'),row.get('종목'))
             unit = row.get('단위') or ''
             key = (row.get('종목'), day, unit, _number(row.get('수치')))
@@ -377,8 +387,6 @@ def equity_table(context):
             stock = {}
         elif stock and not status and cap.get('시장일') and day != cap['시장일']:
             stock = {}
-        elif stock:
-            note = _day(day) + (' · KRX' if status=='close_pair_krx' else '')
         if stock and _number(stock.get('수치')) is not None:
             stock_days.add(stock['시장일'])
         change=_value(stock.get('전일대비'),signed=True,unit='원')
@@ -499,7 +507,7 @@ def metal_sections(table):
         if rank == 5:
             short_name = re.sub(r'^블랙매스\s+', '', cell['text'])
             groups[1].append([dict(cell, text=short_name), *row[1:]])
-        elif (rank in leaders and cell.get('market') and cell.get('history') and
+        elif (rank in leaders and cell.get('market') and
               cell.get('series_key',('',))[0] in ('MB-CO-0005','LME_CO_CASH_ASK','SMM-CO-CM-001',
                                                    'MB-LI-0029','SMM-Li-LC-001') and
               cell['series_key'][2] in ('Official','Actual') and cell.get('raw_price',True) is not None):

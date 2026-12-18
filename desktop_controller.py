@@ -155,7 +155,7 @@ class CollectorService:
                 # A registered task reads saved config, never unsaved desktop drafts.
                 if cfg != self.settings:
                     return self._result('needs_action','자동 실행에 적용할 설정을 먼저 저장하세요.')
-                value = scheduler_v37.register(cfg.get('v37_auto_time','08:30'))
+                value = scheduler_v37.register(cfg.get('v37_auto_time','07:50'))
             elif action == 'schedule_remove':
                 value = scheduler_v37.remove()
             else:

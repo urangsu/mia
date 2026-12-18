@@ -107,7 +107,7 @@ def validate(values, action):
         if not str(cfg.get('ecm_search') or '').strip():
             raise ValueError('ECM 검색어를 입력하세요.')
     if action in ('schedule_register', 'save_settings'):
-        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', str(cfg.get('v37_auto_time', '08:30'))):
+        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', str(cfg.get('v37_auto_time', '07:50'))):
             raise ValueError('예약 시각은 HH:MM 형식으로 입력하세요.')
     return cfg
 

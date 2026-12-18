@@ -16,7 +16,9 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(text('WakeToRun'),'true')
         self.assertEqual(text('StartBoundary'),'2026-10-19T08:30:00')
         trigger=root.find('.//{*}CalendarTrigger')
-        self.assertEqual([c.tag.split('}')[-1] for c in trigger],['Enabled','StartBoundary','ScheduleByDay'])
+        self.assertEqual([c.tag.split('}')[-1] for c in trigger],['Enabled','StartBoundary','ScheduleByWeek'])
+        self.assertEqual([c.tag.split('}')[-1] for c in trigger.find('.//{*}DaysOfWeek')],
+                         ['Monday','Tuesday','Wednesday','Thursday','Friday'])
         self.assertIn('--once',text('Arguments'))
         self.assertNotIn('9337',text('Arguments'))
         self.assertEqual(Path(text('WorkingDirectory')).as_posix(),'C:/A&B')

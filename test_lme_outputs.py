@@ -49,7 +49,10 @@ class LMEOutputTests(unittest.TestCase):
             self.assertIn(context.snapshot_id,html)
             from report_presentation import number_text
             for row in expected[1:]:
-                self.assertIn(number_text(row[4])+' USD/t',html)
+                if row[0]=='구리' and row[2]=='3-month':
+                    self.assertNotIn('구리 3개월물',html)
+                else:
+                    self.assertIn(number_text(row[4])+' USD/t',html)
             payload=json.loads(Path(result['context']).read_text())
             self.assertEqual(payload['tables']['보고용_LME'],[list(row) for row in expected])
             self.assertEqual(payload['snapshot_id'],context.snapshot_id)

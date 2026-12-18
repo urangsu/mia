@@ -437,7 +437,7 @@ class MainWindow(QMainWindow):
             entry.setAccessibleName(label)
             self.secrets[key]=entry
             form.addRow(label,entry)
-        self.fields['mail_enabled']=QCheckBox('매일 예약 수집 후 HTML 한 부 발송')
+        self.fields['mail_enabled']=QCheckBox('평일 예약 수집 후 HTML 한 부 발송')
         form.addRow(self.fields['mail_enabled'])
         form.addRow(QLabel('설정 저장 시 비밀값은 Windows 자격 증명에만 보관합니다.'))
         form = group('ECM 문서 식별')
@@ -447,8 +447,8 @@ class MainWindow(QMainWindow):
             form.addRow(label, self.fields[key])
         note=QLabel('기존 금속시세 양식은 1행 품목·3행 출처·ABC 날짜로 자동 연결합니다. 4행 TODAY는 보존하고 5행부터 입력합니다. 접기는 미리보기 때 펼칩니다.')
         note.setWordWrap(True);form.addRow(note)
-        form = group('Windows 사용자 예약')
-        self.fields['v37_auto_time'] = QLineEdit('08:30')
+        form = group('Windows 평일 예약 · 월~금')
+        self.fields['v37_auto_time'] = QLineEdit('07:50')
         self.fields['v37_auto_time'].setAccessibleName('예약 시각 HH:MM')
         form.addRow('시각 (KST, HH:MM)', self.fields['v37_auto_time'])
         row = QHBoxLayout()
@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
 
     def load_settings(self, settings):
         for key, field in self.fields.items():
-            value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '08:30' if key == 'v37_auto_time' else '')
+            value = settings.get(key, ['005490'] if key=='fdr_stock_codes' else 20 if key=='fdr_timeout' else 31 if key == 'lookback_days' else True if key.endswith('_enabled') else '07:50' if key == 'v37_auto_time' else '')
             if isinstance(field, QCheckBox):
                 field.setChecked(settings.get(key) is True if key in ('krx_enabled','mail_enabled','exchange_enabled') else bool(value))
             elif isinstance(field, QSpinBox):

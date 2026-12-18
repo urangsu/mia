@@ -81,7 +81,7 @@ details{border-top:1px solid var(--line);padding:16px 0}summary{cursor:pointer;f
 {% if 'fx' not in ns.seen %}<section id="fx"><h2>환율</h2><p class="empty">표시할 자료 없음</p></section>{% endif %}</div>
 <section id="rates" aria-label="금리"><div class="section-head"><div><h2>채권 · 금리</h2></div></div>
 <div class="table-wrap" role="region" aria-label="채권 수익률 표" tabindex="0"><table class="rates"><thead><tr><th scope="col">채권명</th><th scope="col">수익률</th><th scope="col">전일 대비</th></tr></thead><tbody>
-{% for card in rate_cards %}<tr><td class="name"><span class="cell-label">{{ icon('us' if card.code=='US10Y' else 'kr') }}{{ card.label }}</span><span class="cell-note">{{ card.note }}</span></td><td class="numeric">{{ card.value }}</td><td class="numeric {{ card.css }}">{{ card.change or '—' }}</td></tr>{% endfor %}
+{% for card in rate_cards %}<tr><td class="name"><span class="cell-label">{{ icon('us' if card.code=='US10Y' else 'kr') }}{{ card.label }}</span></td><td class="numeric">{{ card.value }}</td><td class="numeric {{ card.css }}">{{ card.change or '—' }}</td></tr>{% endfor %}
 </tbody></table></div></section></div>
 {% for table in tables if table.kind in ('market','caps') %}{{ report_table(table, table.kind if table.kind not in ns.seen else '') }}{% set ns.seen=ns.seen+[table.kind] %}{% endfor %}
 {% for kind,title in [('market','시장지표'),('caps','주가·시가총액')] %}{% if kind not in ns.seen %}<section id="{{ kind }}"><h2>{{ title }}</h2><p class="empty">표시할 자료 없음</p></section>{% endif %}{% endfor %}

@@ -180,3 +180,13 @@
     });
   });
 })();
+
+document.querySelectorAll('.future-row').forEach(function(row){
+  var button=row.querySelector('button'),detail=document.getElementById(button.getAttribute('aria-controls'));
+  function toggle(open){
+    detail.hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+  }
+  row.addEventListener('click',function(){toggle(detail.hidden);});
+  detail.addEventListener('keydown',function(e){if(e.key==='Escape'){toggle(false);button.focus();}});
+});

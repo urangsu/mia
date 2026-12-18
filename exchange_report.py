@@ -27,21 +27,19 @@ def panels(context,sections):
         if venue=='KRX' and re.fullmatch('KAU[0-9]{2}',code):
             add(venue,code,'탄소배출권 '+code,'KAU','원/tCO₂','https://openapi.krx.co.kr/')
     add('Westmetall','NI-STOCK','LME 니켈 재고','Ni','t',WEST)
+    for venue,code,name,mark in [('GFEX','LC-WR','탄산리튬','LC'),('GFEX','LI-WR','수산화리튬','LH'),
+                                 ('SHFE','NI-WR','니켈','Ni'),('SHFE','CU-WR','구리','Cu')]:
+        add(venue,code,name+' 창고증권',mark,'t','')
     def group(row):
-        return next((i for i,word in enumerate(['수산화리튬','황산니켈','탄소배출권','니켈 재고']) if word in row[0]['text']),5)
-    extra['rows']=sorted([r for r in all_rows if group(r)<5],key=group)
-    hidden=[r for r in all_rows if group(r)==5]
+        label=row[0]['text']
+        for i,word in enumerate(['니켈 재고','탄산리튬 창고증권','수산화리튬 창고증권','수산화리튬','황산니켈','탄소배출권']):
+            if word in label:
+                return (0,1,3,2,4,5)[i]
+        return 6
+    extra['rows']=sorted([r for r in all_rows if group(r)<6],key=group)
+    hidden=[r for r in all_rows if group(r)==6 and '구리 3개월물' not in r[0]['text']]
     if hidden:
         sections.append(dict(extra,section='remaining',name='그 외 금속·월물',rows=hidden))
-    for venue,code,name,mark in [('GFEX','LC-WR','탄산리튬','LC'),('SHFE','NI-WR','니켈','Ni'),('SHFE','CU-WR','구리','Cu')]:
-        if (venue,code) in lookup:
-            day=max(lookup[venue,code])
-            points=[dict(date=d,value=x[0]) for d,x in sorted(lookup[venue,code].items())]
-            row=[dict(_name(name+' 창고증권',''),market=venue,metal_mark=mark,history=dict(code=code,source=venue,unit='t',points=points)),
-                 _value(points[-1]['value'],unit='t'),dict(css='date',text=day.replace('-','.'))]
-            if not hidden:
-                sections.append(dict(extra,section='remaining',name='그 외 금속·월물',rows=hidden))
-            hidden.append(row)
     futures=[]
     for name in ('니켈','코발트'):
         quotes={(r[1],r[2]):r[4] for r in context.tables.get('보고용_LME',())[1:]
@@ -59,9 +57,9 @@ def panels(context,sections):
         v=quotes[d,k]
         cash=quotes.get((d,'Cash'))
         futures.append(dict(name=name,contract='LME 3M Ask' if d in days else 'LME 3M · Westmetall',
-                            day=d,value=v,settle=None,unit='USD/t',spread=v-cash if cash else None))
+                            day=d,value=v,cash=cash,settle=None,unit='USD/t',spread=v-cash if cash else None))
     curves=[]
-    for venue,prefix,name in [('GFEX','LC','탄산리튬'),('SHFE','NI','니켈'),('SHFE','CU','구리')]:
+    for venue,prefix,name in [('GFEX','LC','탄산리튬'),('SHFE','NI','니켈')]:
         contracts={code:values for (src,code),values in lookup.items()
                    if src==venue and re.fullmatch(prefix+r'\d{4}',code)}
         if not contracts:

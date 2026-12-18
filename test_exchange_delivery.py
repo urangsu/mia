@@ -8,6 +8,18 @@ import daily_delivery as mail
 
 
 class ExchangeTests(unittest.TestCase):
+    def test_receipt_order_and_no_copper_curve(self):
+        from types import SimpleNamespace
+        from exchange_report import panels
+        rows=[(v,c,'2026-12-17',10,None,'') for v,c in (
+            ('GFEX','LI-WR'),('Westmetall','NI-STOCK'),('GFEX','LC-WR'),
+            ('SHFE','NI2701'),('SHFE','CU2701'))]
+        sections=[dict(section='extra',rows=[[dict(text='수산화리튬')]])]
+        result=panels(SimpleNamespace(tables={'거래소별시세':[()]+rows}),sections)
+        self.assertEqual([r[0]['text'] for r in sections[0]['rows']],
+                         ['LME 니켈 재고','탄산리튬 창고증권','수산화리튬','수산화리튬 창고증권'])
+        self.assertEqual([c['title'] for c in result['curves']],['니켈'])
+
     def test_no_substitution_for_blank_settlement(self):
         rows=ex.smm_rows('LC2705',['2026-12-18 100 102 90 99 - +1 200 300 +5'])
         self.assertEqual(rows[0][3:],(99,None))

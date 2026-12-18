@@ -32,7 +32,7 @@ def sample_context():
 class ReportPresentationTests(unittest.TestCase):
     def test_reader_market_cap_is_in_trillions_but_audit_is_unchanged(self):
         body=self.render()
-        self.assertIn('1,413.34 조원',body)
+        self.assertIn('1,413 조원',body)
         self.assertNotIn('14,133,379 억원',body)
         self.assertNotIn('14,133,379',body)
 
